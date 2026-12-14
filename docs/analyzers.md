@@ -118,3 +118,16 @@ Sources (read 2026-12-14): GitHub's "Secure use reference" (pin to a full-length
 | DKR002 | the `FROM` line | Base image with `:latest` or no tag. Skipped: `scratch`, a digest (`@sha256:`), a build argument (`$BASE`), an earlier stage |
 | DKR003 | the `ADD` line, or the line where `curl`/`wget` starts | `ADD` from an `http(s)://` URL without `--checksum`; `curl` or `wget` piped into `sh`, `bash`, `zsh`, `dash` or `ksh` (also through `sudo`), `bash <(curl ...)`, `sh -c "$(curl ...)"` |
 | DKR004 | the line with the name | `ENV` or `ARG` with a secret-like name (the secrets analyzer's name pattern) and a literal value; both `ENV A=b` and the legacy `ENV A b` forms. Skipped: names ending in `_FILE`, `_PATH`, `_DIR`, `_NAME`, `_ID`, `_LENGTH`, `_ENABLED`; `$VAR` references; booleans, numbers, values under 4 characters and placeholders. The value is redacted |
+
+## Built-in: Python (PY001-PY004)
+
+`redline/analyzers/python.py` reads `*.py` files with `ast.parse` only: the file becomes a syntax tree and is never compiled to code, imported or run (tests prove this with a fixture that would write a file and exit the process, and by checking the analyzer's own source). Calls are matched by qualified name after resolving the file's imports (`import subprocess as sp`, `from yaml import load`). Code that is not valid Python 3, or a missing full text, gives no findings.
+
+| Rule | Reported on | Detects |
+|---|---|---|
+| PY001 | the call | `eval`, `exec` (or `builtins.eval`/`exec`) whose first argument is not a literal string |
+| PY002 | the `shell=` keyword | `subprocess.run`, `call`, `check_call`, `check_output`, `Popen` with a literal true `shell` (`shell=flag` is unknown and not reported) |
+| PY003 | the `Loader` argument, or the call | `yaml.load`/`load_all` without `SafeLoader`, `CSafeLoader`, `BaseLoader` or `CBaseLoader`; `yaml.unsafe_load`; `pickle.load`/`loads` |
+| PY004 | the `verify=` keyword, or the line | `verify=False` on `requests`/`httpx` functions and clients, or on `get`/`post`/... of a session or client; `ssl._create_unverified_context`; `check_hostname = False`; `ssl.CERT_NONE` assigned or passed as `cert_reqs` |
+
+Known limits: a name rebound in the file (a local function called `eval`) still counts as the builtin; `os.system` and `asyncio` subprocesses are outside ADR-003's PY002.
