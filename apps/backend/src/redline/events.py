@@ -38,6 +38,7 @@ def review_job(payload: dict[str, Any]) -> dict[str, Any] | None:
             "repo": payload["repository"]["full_name"],
             "pr_number": pull_request["number"],
             "head_sha": pull_request["head"]["sha"],
+            "base_sha": pull_request["base"]["sha"],  # settings are read here, not from the PR
         }
     except (KeyError, TypeError):
         return None
