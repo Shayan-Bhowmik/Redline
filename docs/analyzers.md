@@ -28,7 +28,7 @@ Output, `Finding`: `path`, `line` (in the new version of the file), `rule_id`, `
 3. **Raising is safe but not silent.** If `analyze` raises, the registry logs the analyzer name, file path and exception type (never the message, which may quote file content) and continues with the other analyzers. Still, handle expected problems such as invalid syntax yourself and return no findings.
 4. **Declare every rule you report.** A finding with a rule ID missing from `rules` is dropped and logged.
 5. **One file type per analyzer.** All of an analyzer's rules must share the file type given in the catalog (`any`, `workflow`, `terraform`, `dockerfile`, `python`).
-6. **Report everything; the registry filters.** Do not read repository settings. The registry runs an analyzer only for matching file types with at least one of its rules switched on, and drops findings for rules that are off or below the minimum severity. Filtering to changed lines and deduplication happen later (P2-04).
+6. **Report everything; the registry filters.** Do not read repository settings. The registry runs an analyzer only for matching file types with at least one of its rules switched on, and drops findings for rules that are off or below the minimum severity. Filtering to changed lines and deduplication happen later: `changed_line_findings` keeps findings on added or changed lines only (never context, deleted or untouched lines), collapses the same rule on one line and any secret rules on one line to the most severe, and sorts by severity.
 
 ## Registering
 

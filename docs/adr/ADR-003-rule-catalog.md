@@ -19,7 +19,7 @@ PRD section 7 proposed 24 rules. Redline's value depends on precision: the PRD t
 | low | Hygiene with an indirect security or cost effect. | Fix when convenient. |
 | info | A convention, no direct security effect. | Optional. |
 
-Each rule has one fixed severity, so "minimum severity" in the repo settings (P2-10) behaves predictably. When two rules fire on the same line (for example SEC001 and TF004 on one hardcoded AWS key), deduplication (P2-04) keeps the higher severity.
+Each rule has one fixed severity, so "minimum severity" in the repo settings (P2-10) behaves predictably. Deduplication (P2-04) keeps one finding per issue: the same rule twice on one line is one issue, and the secret rules (SEC001 to SEC004, TF004, DKR004) on one line are one issue, so for example SEC001 and TF004 on one hardcoded AWS key report only SEC001, the higher severity (a tie keeps the rule listed first below). Different non-secret rules on one line are separate problems and are all reported (clarified 2026-12-14 with the owner).
 
 Secrets follow one principle: a value matching an exact documented format is **critical**. A value guessed from a variable or argument name is **high**, because it may be a placeholder.
 
