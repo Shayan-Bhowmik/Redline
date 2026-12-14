@@ -1,13 +1,16 @@
 """The analyzer plugin interface and registry. How to write an analyzer: docs/analyzers.md."""
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from redline.rules import RULES, FileType, Severity, file_type
+from redline.diff import FileDiff
+from redline.rules import RULES, SECRET_RULES, FileType, Severity, file_type
 
 logger = logging.getLogger("redline.analysis")
+
+RULE_ORDER = {rule_id: i for i, rule_id in enumerate(RULES)}
 
 
 @dataclass(frozen=True)
@@ -104,3 +107,30 @@ class Registry:
                 elif settings.is_on(finding.rule_id):
                     findings.append(finding)
         return findings
+
+
+def _issue(finding: Finding) -> tuple[str, int, str]:
+    """Findings with the same key are the same issue; secret rules share one key per line."""
+    kind = "secret" if finding.rule_id in SECRET_RULES else finding.rule_id
+    return finding.path, finding.line, kind
+
+
+def changed_line_findings(
+    findings: Iterable[Finding], diffs: Mapping[str, FileDiff]
+) -> list[Finding]:
+    """Findings on added or changed lines only, one per issue, most severe first."""
+    best: dict[tuple[str, int, str], Finding] = {}
+    for finding in findings:
+        diff = diffs.get(finding.path)
+        if diff is None or finding.line not in diff.added:
+            continue  # untouched, context or deleted line: not this pull request's change
+        key = _issue(finding)
+        kept = best.get(key)
+        # Higher severity wins; on a tie the catalog's earlier rule wins, so output is stable.
+        if kept is None or _rank(finding) > _rank(kept):
+            best[key] = finding
+    return sorted(best.values(), key=lambda f: (-f.severity.rank, f.path, f.line, f.rule_id))
+
+
+def _rank(finding: Finding) -> tuple[int, int]:
+    return finding.severity.rank, -RULE_ORDER[finding.rule_id]

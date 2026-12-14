@@ -57,6 +57,10 @@ RULES: dict[str, Rule] = {
 }
 
 
+# Rules that all mean "a secret is on this line": on one line they are one issue (ADR-003).
+SECRET_RULES = frozenset({"SEC001", "SEC002", "SEC003", "SEC004", "TF004", "DKR004"})
+
+
 def file_type(path: str) -> FileType | None:
     """The ADR-003 file type of a repository path, or None if only `any` rules apply."""
     directory, _, name = path.rpartition("/")
