@@ -49,3 +49,24 @@ findings = registry.run(SourceFile(path, patch, content), settings)
 ## Repository settings
 
 `RuleSettings` holds per-rule overrides (on or off) and a minimum severity. A rule is on when its override says so, or, without an override, when it is on by default (every rule except TF006). P2-10 builds these settings from the repository's configuration file.
+
+## Built-in: secrets (SEC001-SEC004)
+
+`redline/analyzers/secrets.py` scans **added lines only** (from the patch), in any text file.
+
+| Rule | Matches |
+|---|---|
+| SEC001 | `AKIA` or `ASIA` followed by exactly 16 uppercase letters or digits |
+| SEC002 | `-----BEGIN ... PRIVATE KEY-----` headers (RSA, EC, OPENSSH, ENCRYPTED, PGP ... BLOCK), including inside JSON strings |
+| SEC003 | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` followed by 30+ token characters (covers the longer stateless `ghs_` format), and `github_pat_` |
+| SEC004 | A name containing password, passwd, pwd, secret, token, api key, access key, private key or credential, assigned (`=`, `:`, `:=`, `=>`) a value of 16+ characters with at least 3.5 bits of entropy per character |
+
+Not reported (allow-list):
+
+- A line containing `redline:allow-secret`, for example `FAKE = "..."  # redline:allow-secret` in tests.
+- Placeholder values containing `example`, `placeholder`, `changeme`, `dummy`, `redacted`, `xxxx`, `your_`, `your-`, `***`, `<`, `${`, `{{` or `$(`, or made of two or fewer distinct characters. This covers AWS's documented example key.
+- For SEC004: values with spaces (prose), URLs and paths, and unquoted values that are code: calls, indexes, `$VAR` or `%VAR%`, and references such as `var.db_password` or `secrets.TOKEN`.
+
+Messages show only the first 4 characters and the length of a value, for example `ghp_… (40 characters)`. A path-based allow-list (for example `tests/fixtures/**`) comes with repository settings in P2-10.
+
+Fixtures in `tests/test_secrets.py` assemble realistic keys and tokens at runtime from a seeded generator, so no complete fake secret is stored in the repository: GitHub push protection could otherwise block the push.
