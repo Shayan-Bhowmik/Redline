@@ -37,7 +37,8 @@ No organization or account permissions. "Request user authorization (OAuth) duri
 - Missing, malformed, forged or tampered: 401, logged with the delivery ID only (never the signature or secret).
 - Secret not configured: 500 for every delivery (fail closed); GitHub shows it as a failed delivery to redeliver later.
 - Replay protection: after the signature passes, `X-GitHub-Delivery` is stored in `deliveries` (primary key). A repeat gets 200 and is not processed again. Recording happens only after verification, so unsigned requests cannot pre-claim delivery IDs. A missing or over-64-character ID gets 400. Rows older than 7 days are deleted at startup.
-- The body is never parsed in the webhook handler before verification passes; a test sends signed invalid JSON to prove nothing parses it.
+- Event filter and loop guard (`redline/events.py`): only `pull_request` with action `opened`, `synchronize` or `reopened` is accepted (202). Drafts are skipped. Events whose `sender.login` is the app's own bot (`<GITHUB_APP_SLUG>[bot]`, compared case-insensitively) are ignored, so Redline never reacts to its own activity. Everything else gets 200 and nothing happens. A missing `GITHUB_APP_SLUG` fails closed with 500.
+- The body is never parsed in the webhook handler before verification passes: JSON is parsed only after the signature passes (unsigned malformed JSON gets 401, signed malformed JSON gets 400).
 
 ## Secrets
 
