@@ -107,3 +107,14 @@ Sources (read 2026-12-14): GitHub's "Secure use reference" (pin to a full-length
 | TF006 | the `tags` line, or the resource line | Off unless the repository configuration lists required tags (P2-10). Taggable AWS resources missing a required tag, counting provider `default_tags`. Computed `tags` are skipped |
 
 `TerraformAnalyzer(required_tags=...)` takes the required tags; the default is empty, so TF006 never fires until P2-10 passes the repository setting.
+
+## Built-in: Dockerfiles (DKR001-DKR004)
+
+`redline/analyzers/dockerfile.py` reads `Dockerfile`, `Dockerfile.*` and `*.Dockerfile` with a small line parser (no dependency): it joins lines ending in the escape character (`\`, or `` ` `` after a `# escape=` directive), drops comment and blank lines inside a continued instruction, and keeps BuildKit heredoc bodies of `RUN` as script. Each finding is reported on the physical line of the problem. It needs the full file; without it, it reports nothing.
+
+| Rule | Reported on | Detects |
+|---|---|---|
+| DKR001 | the final `FROM`, or the `USER` line | The final stage has no `USER` (also not in a stage it builds on with `FROM <stage>`), or its last `USER` is `root` or `0`. Images named `nonroot` or `rootless` (for example distroless `:nonroot`) are trusted to set a user |
+| DKR002 | the `FROM` line | Base image with `:latest` or no tag. Skipped: `scratch`, a digest (`@sha256:`), a build argument (`$BASE`), an earlier stage |
+| DKR003 | the `ADD` line, or the line where `curl`/`wget` starts | `ADD` from an `http(s)://` URL without `--checksum`; `curl` or `wget` piped into `sh`, `bash`, `zsh`, `dash` or `ksh` (also through `sudo`), `bash <(curl ...)`, `sh -c "$(curl ...)"` |
+| DKR004 | the line with the name | `ENV` or `ARG` with a secret-like name (the secrets analyzer's name pattern) and a literal value; both `ENV A=b` and the legacy `ENV A b` forms. Skipped: names ending in `_FILE`, `_PATH`, `_DIR`, `_NAME`, `_ID`, `_LENGTH`, `_ENABLED`; `$VAR` references; booleans, numbers, values under 4 characters and placeholders. The value is redacted |
