@@ -92,3 +92,18 @@ Analyzers that parse a whole file (workflows, Terraform, Dockerfiles, Python) ge
 Since findings are kept only on changed lines (P2-04), whole-file rules (GHA006, GHA007) appear when the reported line is part of the change, for example in a new workflow.
 
 Sources (read 2026-12-14): GitHub's "Secure use reference" (pin to a full-length SHA; pass untrusted input through an intermediate environment variable), GitHub Security Lab's "Untrusted input" list, the workflow syntax reference (`timeout-minutes` default 360) and "Reusing workflow configurations" (keywords allowed on a job that calls a reusable workflow).
+
+## Built-in: Terraform (TF001-TF006)
+
+`redline/analyzers/terraform.py` parses `*.tf` files with python-hcl2 (pure Python, Lark grammar) into a small tree of blocks and attributes with line numbers. Only literal values are judged: anything computed (`var.x`, `local.x`, function calls, `${...}` interpolation, `dynamic` blocks) is unknown and never reported. Invalid HCL, a missing full text, or any parser failure gives no findings; it never fails the review.
+
+| Rule | Reported on | Detects |
+|---|---|---|
+| TF001 | the CIDR line | Ingress from `0.0.0.0/0` or `::/0` that opens SSH, RDP, a database port (MySQL, PostgreSQL, SQL Server, Oracle, MongoDB, Redis, Elasticsearch, etcd) or all ports (`-1`, or 0-65535). Covers `aws_security_group` ingress blocks, `aws_security_group_rule` (type ingress) and `aws_vpc_security_group_ingress_rule` |
+| TF002 | the `actions`/`resources` line, or the policy line with the key | Allow statement with `Action` `*` or `service:*`, or `Resource` `*`, in `aws_iam_policy_document` data blocks and in `policy` of IAM policy resources (`jsonencode(...)` and heredoc JSON). Deny statements are skipped |
+| TF003 | the offending attribute, or the resource line when encryption is unset | S3 `acl` public-read or public-read-write; a public access block setting `false`; RDS `publicly_accessible = true`; RDS `storage_encrypted` false or unset (replicas, restores from snapshot and Aurora Serverless v1 inherit or force encryption and are skipped); EBS `encrypted = false` in volumes, instances and launch templates. S3 encryption is not checked (ADR-003) |
+| TF004 | the attribute line | Literal string in an argument named like `password`, `secret`, `token`, `secret_key`, `access_key`, `private_key`, `api_key`, or a default of a variable with such a name or `sensitive = true`. Skipped: names ending in `_arn`, `_id`, `_name`, `_version` and similar, ARN values, placeholders (shared with the secrets analyzer). The value is redacted in the message |
+| TF005 | the provider line or the module's source/block line | `required_providers` entry without `version`; registry module without `version`; git module without `?ref=`. Local modules are skipped |
+| TF006 | the `tags` line, or the resource line | Off unless the repository configuration lists required tags (P2-10). Taggable AWS resources missing a required tag, counting provider `default_tags`. Computed `tags` are skipped |
+
+`TerraformAnalyzer(required_tags=...)` takes the required tags; the default is empty, so TF006 never fires until P2-10 passes the repository setting.
