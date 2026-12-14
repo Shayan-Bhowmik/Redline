@@ -24,6 +24,7 @@ REVIEW_FIELDS = {
     "repo": "Shayan-Bhowmik/redline-sandbox",
     "pr_number": 7,
     "head_sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+    "base_sha": "9049f1265b7d61be4a8904a9a27120d2064dab3b",
 }
 
 
@@ -37,6 +38,7 @@ def pr_payload(action: str = "opened", sender: str = "octocat") -> dict[str, Any
             "draft": False,
             "number": REVIEW_FIELDS["pr_number"],
             "head": {"sha": REVIEW_FIELDS["head_sha"]},
+            "base": {"sha": REVIEW_FIELDS["base_sha"]},
         },
     }
 

@@ -7,9 +7,11 @@ from typing import Any
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from redline.config import fetch_config
 from redline.github_app import GitHubApp, make_http
 from redline.jobs import claim_job, fail_job, finish_job, recover_stuck_jobs
 from redline.pr_files import fetch_contents, fetch_pr_files
+from redline.review import analyze_pull_request
 
 logger = logging.getLogger("redline.worker")
 
@@ -29,7 +31,6 @@ def review(payload: dict[str, Any]) -> None:
     files = fetch_pr_files(app, installation, repo, payload["pr_number"])
     contents = fetch_contents(app, installation, repo, payload["head_sha"], files)
     without_patch = sum(1 for f in files if f.patch is None)
-    # Running the analyzers and posting the review arrive in Phase 3.
     logger.info(
         "review fetched %d files (%d without patch, %d full texts) repo=%s pr=%d sha=%s",
         len(files),
@@ -38,6 +39,20 @@ def review(payload: dict[str, Any]) -> None:
         payload["repo"],
         payload["pr_number"],
         payload["head_sha"],
+    )
+    # Jobs queued before base_sha existed read the default branch.
+    config = fetch_config(app, installation, repo, payload.get("base_sha"))
+    if config.problems:
+        logger.warning("invalid %s, using defaults: %s", config.source, "; ".join(config.problems))
+    result = analyze_pull_request(files, contents, config)
+    # Posting the review and its summary arrive in Phase 3.
+    logger.info(
+        "review found %d findings (%d ignored files) config=%s preset=%s min_severity=%s",
+        len(result.findings),
+        len(result.ignored),
+        config.source,
+        config.config.preset,
+        config.config.severity,
     )
 
 

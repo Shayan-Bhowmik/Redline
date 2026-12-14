@@ -61,12 +61,18 @@ def test_malformed_payloads_skipped_not_crashing(payload: Any) -> None:
 GOOD = {
     "installation": {"id": 42},
     "repository": {"full_name": "o/r"},
-    "pull_request": {"number": 7, "head": {"sha": "abc"}},
+    "pull_request": {"number": 7, "head": {"sha": "abc"}, "base": {"sha": "def"}},
 }
 
 
 def test_review_job_extracts_fields() -> None:
-    expected = {"installation_id": 42, "repo": "o/r", "pr_number": 7, "head_sha": "abc"}
+    expected = {
+        "installation_id": 42,
+        "repo": "o/r",
+        "pr_number": 7,
+        "head_sha": "abc",
+        "base_sha": "def",
+    }
     assert review_job(GOOD) == expected
 
 
@@ -76,6 +82,7 @@ def test_review_job_extracts_fields() -> None:
         {**GOOD, "installation": None},
         {**GOOD, "repository": "o/r"},
         {**GOOD, "pull_request": {"number": 7}},
+        {**GOOD, "pull_request": {"number": 7, "head": {"sha": "abc"}}},
         {k: v for k, v in GOOD.items() if k != "installation"},
     ],
 )

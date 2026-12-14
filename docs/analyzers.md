@@ -48,7 +48,7 @@ findings = registry.run(SourceFile(path, patch, content), settings)
 
 ## Repository settings
 
-`RuleSettings` holds per-rule overrides (on or off) and a minimum severity. A rule is on when its override says so, or, without an override, when it is on by default (every rule except TF006). P2-10 builds these settings from the repository's configuration file.
+`RuleSettings` holds per-rule overrides (on or off) and a minimum severity. A rule is on when its override says so, or, without an override, when it is on by default (every rule except TF006). `RepoConfig.rule_settings()` builds them from the repository's `.redline.yml` (see [configuration.md](configuration.md)), and `redline.review.analyze_pull_request` runs every analyzer with them, skips ignored paths and keeps findings on changed lines.
 
 ## Built-in: secrets (SEC001-SEC004)
 

@@ -71,7 +71,7 @@ def fetch_contents(
             token,
             params={"ref": ref},
         )
-        text = _decode(data)
+        text = decode_file(data)
         if text is None:
             logger.info("no full text for %s (binary, too large or not a file)", changed.filename)
         else:
@@ -79,7 +79,7 @@ def fetch_contents(
     return contents
 
 
-def _decode(data: object) -> str | None:
+def decode_file(data: object) -> str | None:
     if not isinstance(data, dict) or data.get("type") != "file":
         return None  # a directory listing, symlink or submodule
     if data.get("encoding") != "base64" or data.get("size", 0) > MAX_CONTENT_BYTES:

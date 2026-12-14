@@ -233,6 +233,16 @@ def test_review_job_fetches_files_and_contents(
     router.get(f"{CONTENTS}/.github/workflows/ci.yml").mock(
         return_value=httpx.Response(200, json=file_json(b"on: push\n"))
     )
+    config = router.get(f"{CONTENTS}/.redline.yml", params={"ref": "base"}).mock(
+        return_value=httpx.Response(404, json={"message": "Not Found"})
+    )
     caplog.set_level(logging.INFO, logger="redline.worker")
-    worker.review({"installation_id": 42, "repo": REPO, "pr_number": 7, "head_sha": SHA})
+    worker.review(
+        {"installation_id": 42, "repo": REPO, "pr_number": 7, "head_sha": SHA, "base_sha": "base"}
+    )
     assert "review fetched 2 files (1 without patch, 1 full texts)" in caplog.text
+    assert config.called  # settings come from the base commit, not the pull request
+    # GHA007 (no permissions block, low) on the one added line; balanced shows low.
+    assert "review found 1 findings (0 ignored files) config=defaults preset=balanced" in (
+        caplog.text
+    )
