@@ -64,6 +64,14 @@ class GitHubApp:
             self._tokens[installation_id] = (token, datetime.fromisoformat(data["expires_at"]))
             return token
 
+    def get(self, path: str, bearer: str, params: dict[str, str] | None = None) -> Any:
+        """GET one JSON resource."""
+        response = self._http.get(
+            path, params=params, headers={"Authorization": f"Bearer {bearer}"}
+        )
+        response.raise_for_status()
+        return response.json()
+
     def get_all(self, path: str, bearer: str, key: str | None = None) -> list[Any]:
         """GET every page of a list endpoint. `key` picks the list out of wrapped responses."""
         items: list[Any] = []

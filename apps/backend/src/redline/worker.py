@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from redline.github_app import GitHubApp, make_http
 from redline.jobs import claim_job, fail_job, finish_job, recover_stuck_jobs
-from redline.pr_files import fetch_pr_files
+from redline.pr_files import fetch_contents, fetch_pr_files
 
 logger = logging.getLogger("redline.worker")
 
@@ -25,15 +25,16 @@ def github() -> GitHubApp:
 
 
 def review(payload: dict[str, Any]) -> None:
-    files = fetch_pr_files(
-        github(), payload["installation_id"], payload["repo"], payload["pr_number"]
-    )
+    app, installation, repo = github(), payload["installation_id"], payload["repo"]
+    files = fetch_pr_files(app, installation, repo, payload["pr_number"])
+    contents = fetch_contents(app, installation, repo, payload["head_sha"], files)
     without_patch = sum(1 for f in files if f.patch is None)
-    # Analyzers and posting the review arrive in Phase 2 and 3.
+    # Running the analyzers and posting the review arrive in Phase 3.
     logger.info(
-        "review fetched %d files (%d without patch) repo=%s pr=%d sha=%s",
+        "review fetched %d files (%d without patch, %d full texts) repo=%s pr=%d sha=%s",
         len(files),
         without_patch,
+        len(contents),
         payload["repo"],
         payload["pr_number"],
         payload["head_sha"],

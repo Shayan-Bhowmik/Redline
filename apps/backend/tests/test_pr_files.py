@@ -1,3 +1,4 @@
+import base64
 import json
 import logging
 from collections.abc import Iterator
@@ -12,7 +13,13 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from redline.github_app import API_URL, GitHubApp, make_http
-from redline.pr_files import MAX_FILES, ChangedFile, fetch_pr_files
+from redline.pr_files import (
+    MAX_CONTENT_BYTES,
+    MAX_FILES,
+    ChangedFile,
+    fetch_contents,
+    fetch_pr_files,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "github"
 REPO = "Shayan-Bhowmik/redline-sandbox"
@@ -127,3 +134,105 @@ def test_unmocked_request_never_reaches_github(github: tuple[GitHubApp, respx.Mo
     app, _ = github  # no route for the files URL: respx must refuse instead of calling out
     with pytest.raises(respx.models.AllMockedAssertionError):
         fetch_pr_files(app, 42, REPO, 7)
+
+
+# --- full file contents (P2-06) ---------------------------------------------------------------
+
+SHA = "6dcb09b5b57875f334f61aebed695e2e4193db5e"
+CONTENTS = f"{API_URL}/repos/{REPO}/contents"
+
+
+def changed(name: str, status: str = "modified") -> ChangedFile:
+    return ChangedFile(name, status, 1, 0, "@@ -1 +1 @@\n-a\n+b")
+
+
+def file_json(text: bytes, **extra: Any) -> dict[str, Any]:
+    body = {"type": "file", "encoding": "base64", "size": len(text)}
+    return body | {"content": base64.b64encode(text).decode()} | extra
+
+
+def test_contents_fetched_only_for_analyzed_types(
+    github: tuple[GitHubApp, respx.MockRouter],
+) -> None:
+    app, router = github
+    workflow = router.get(f"{CONTENTS}/.github/workflows/ci.yml").mock(
+        return_value=httpx.Response(200, json=file_json(b"on: push\n"))
+    )
+    router.get(f"{CONTENTS}/infra/main.tf").mock(
+        return_value=httpx.Response(200, json=file_json(b'resource "x" "y" {}\n'))
+    )
+    files = [
+        changed(".github/workflows/ci.yml"),
+        changed("infra/main.tf", "added"),
+        changed("README.md"),  # no whole-file analyzer: not fetched
+        changed("docs/diagram.png", "added"),  # not an analyzed type
+        changed("Dockerfile", "removed"),  # nothing at head to fetch
+    ]
+    contents = fetch_contents(app, 42, REPO, SHA, files)
+    assert contents == {
+        ".github/workflows/ci.yml": "on: push\n",
+        "infra/main.tf": 'resource "x" "y" {}\n',
+    }
+    assert workflow.calls[0].request.url.params["ref"] == SHA
+    assert workflow.calls[0].request.headers["Authorization"] == "Bearer ghs_test"
+
+
+def test_path_is_url_encoded(github: tuple[GitHubApp, respx.MockRouter]) -> None:
+    app, router = github
+    route = router.get(f"{CONTENTS}/my%20app/main%23v2.py").mock(
+        return_value=httpx.Response(200, json=file_json(b"x = 1\n"))
+    )
+    assert fetch_contents(app, 42, REPO, SHA, [changed("my app/main#v2.py")]) == {
+        "my app/main#v2.py": "x = 1\n"
+    }
+    assert route.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        file_json(b"x = '\x00\x01'\n"),  # NUL byte: binary
+        file_json(b"\xff\xfe broken utf-8"),
+        file_json(b"", size=MAX_CONTENT_BYTES + 1),  # over our cap
+        {"type": "file", "encoding": "none", "size": 2_000_000, "content": ""},  # over 1 MB
+        file_json(b"target.py", type="symlink"),
+        [{"type": "file", "name": "a.py"}],  # a directory listing
+        {"type": "file", "encoding": "base64", "size": 4, "content": "!!not base64!!"},
+    ],
+)
+def test_unusable_content_skipped(github: tuple[GitHubApp, respx.MockRouter], body: Any) -> None:
+    app, router = github
+    router.get(f"{CONTENTS}/app.py").mock(return_value=httpx.Response(200, json=body))
+    assert fetch_contents(app, 42, REPO, SHA, [changed("app.py")]) == {}
+
+
+def test_review_job_fetches_files_and_contents(
+    github: tuple[GitHubApp, respx.MockRouter],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from redline import worker
+
+    app, router = github
+    monkeypatch.setattr(worker, "github", lambda: app)
+    router.get(FILES_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {
+                    "filename": ".github/workflows/ci.yml",
+                    "status": "added",
+                    "additions": 1,
+                    "deletions": 0,
+                    "patch": "@@ -0,0 +1 @@\n+on: push",
+                },
+                {"filename": "logo.png", "status": "added", "additions": 0, "deletions": 0},
+            ],
+        )
+    )
+    router.get(f"{CONTENTS}/.github/workflows/ci.yml").mock(
+        return_value=httpx.Response(200, json=file_json(b"on: push\n"))
+    )
+    caplog.set_level(logging.INFO, logger="redline.worker")
+    worker.review({"installation_id": 42, "repo": REPO, "pr_number": 7, "head_sha": SHA})
+    assert "review fetched 2 files (1 without patch, 1 full texts)" in caplog.text
