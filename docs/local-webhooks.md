@@ -22,7 +22,7 @@ Sources, read 2026-12-14: smee.io home page, `probot/smee-client` README, npm `s
 
 Two terminals, both from the repository root.
 
-1. Backend:
+1. Backend (first time, and after pulling new migrations, apply them: `uv run --directory apps/backend --env-file ../../.env alembic upgrade head`):
 
    ```bash
    uv run --directory apps/backend --env-file ../../.env uvicorn redline.main:app --host 127.0.0.1 --port 8000
@@ -36,7 +36,7 @@ Two terminals, both from the repository root.
    npx --yes smee-client@5.0.0 -u https://smee.io/<your-channel> -t http://127.0.0.1:8000/webhook
    ```
 
-The backend logs one line per delivery, for example `webhook received delivery=<uuid> event=pull_request`, or `webhook rejected: bad signature delivery=<uuid>` with a 401.
+The backend logs one line per delivery: `webhook received delivery=<uuid> event=pull_request` (202), `webhook duplicate ignored ...` (200, a redelivery of an ID already stored), or `webhook rejected: bad signature ...` (401).
 
 ## Security trade-offs
 
