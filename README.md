@@ -22,7 +22,24 @@ _Coming in P8-04._
 
 ## Local development
 
-_Coming in P0-03 (backend) and P5-02 (dashboard)._ Copy `.env.example` to `.env` and fill in your own values; `.env` is never committed.
+Copy `.env.example` to `.env` and fill in your own values; `.env` is never committed.
+
+### Backend (Python 3.12, uv)
+
+```bash
+cd apps/backend
+uv sync                 # creates .venv on Python 3.12 and installs from uv.lock
+uv run ruff check
+uv run ruff format --check
+uv run mypy
+uv run pytest
+```
+
+Install the git hooks once: `uv run pre-commit install` (runs ruff, mypy and pytest on commit).
+
+### Dashboard
+
+_Coming in P5-02._
 
 ## License
 
