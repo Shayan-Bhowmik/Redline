@@ -1,0 +1,56 @@
+# Local planning and agent files (owner keeps these out of the repo)
+CLAUDE.md
+.claude/
+docs/Redline-PRD-v2.md
+docs/Redline-Ticket-List-v2.md
+docs/PROGRESS.md
+# v1 (AWS) planning docs, if present
+docs/Redline-PRD-v1*.md
+docs/Redline-Ticket-List-v1*.md
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.der
+id_rsa*
+id_ed25519*
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+
+# Build output
+build/
+dist/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
