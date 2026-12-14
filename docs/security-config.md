@@ -11,7 +11,7 @@ Two separate apps, so development never touches production data or credentials.
 | Name | Redline Gate Dev (slug `redline-gate-dev`, bot `redline-gate-dev[bot]`) | Redline Gate (slug `redline-gate`, P6-07) |
 | Installable on | Only this account (private) | Only this account (private) |
 | Installed on | `redline-sandbox` repository only | `Redline` and `redline-sandbox` (P7-08) |
-| Webhook URL | Placeholder until the local tunnel in P1-02 | Render service URL (P6-07) |
+| Webhook URL | A smee.io channel forwarding to `127.0.0.1:8000/webhook` (see [local-webhooks.md](local-webhooks.md)); the channel URL is kept private | Render service URL (P6-07) |
 
 ### Permissions (least privilege)
 
