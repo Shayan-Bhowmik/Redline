@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 
-from redline.events import bot_login, skip_reason
+from redline.events import bot_login, review_job, skip_reason
 
 OWN_BOT = bot_login("redline-gate-dev")
 
@@ -56,3 +56,28 @@ def test_other_bots_still_reviewed() -> None:
 )
 def test_malformed_payloads_skipped_not_crashing(payload: Any) -> None:
     assert skip_reason("pull_request", payload, OWN_BOT) is not None
+
+
+GOOD = {
+    "installation": {"id": 42},
+    "repository": {"full_name": "o/r"},
+    "pull_request": {"number": 7, "head": {"sha": "abc"}},
+}
+
+
+def test_review_job_extracts_fields() -> None:
+    expected = {"installation_id": 42, "repo": "o/r", "pr_number": 7, "head_sha": "abc"}
+    assert review_job(GOOD) == expected
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {**GOOD, "installation": None},
+        {**GOOD, "repository": "o/r"},
+        {**GOOD, "pull_request": {"number": 7}},
+        {k: v for k, v in GOOD.items() if k != "installation"},
+    ],
+)
+def test_review_job_none_when_fields_missing(broken: dict[str, Any]) -> None:
+    assert review_job(broken) is None

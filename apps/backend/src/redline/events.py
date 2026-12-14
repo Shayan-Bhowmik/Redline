@@ -27,3 +27,18 @@ def skip_reason(event: str, payload: Any, own_bot: str) -> str | None:
     if pull_request.get("draft") is True:
         return "draft pull request"
     return None
+
+
+def review_job(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """The fields the review worker needs, or None if the payload lacks them."""
+    try:
+        pull_request = payload["pull_request"]
+        job = {
+            "installation_id": payload["installation"]["id"],
+            "repo": payload["repository"]["full_name"],
+            "pr_number": pull_request["number"],
+            "head_sha": pull_request["head"]["sha"],
+        }
+    except (KeyError, TypeError):
+        return None
+    return job

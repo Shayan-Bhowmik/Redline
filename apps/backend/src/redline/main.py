@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -11,8 +12,9 @@ from starlette.concurrency import run_in_threadpool
 
 from redline.db import session_factory
 from redline.deliveries import delete_old_deliveries, record_delivery
-from redline.events import bot_login, skip_reason
+from redline.events import bot_login, review_job, skip_reason
 from redline.signature import is_valid_signature
+from redline.worker import run_forever
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger("redline.webhook")
@@ -28,7 +30,15 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     except Exception:
         # A cleanup failure must not stop the service from receiving webhooks.
         logger.exception("delivery cleanup failed")
+    # Daemon thread: pending and stuck jobs are picked up again after every restart.
+    stop = threading.Event()
+    worker = threading.Thread(
+        target=run_forever, args=(session_factory, stop), name="redline-worker", daemon=True
+    )
+    worker.start()
     yield
+    stop.set()
+    worker.join(timeout=30)
 
 
 app = FastAPI(title="Redline", lifespan=lifespan)
@@ -62,11 +72,6 @@ async def webhook(
         logger.warning("webhook rejected: missing or oversized delivery ID")
         return Response(status_code=400)
 
-    event = (x_github_event or "")[:64]
-    if not await run_in_threadpool(record_delivery, factory, x_github_delivery, event):
-        logger.info("webhook duplicate ignored delivery=%s event=%s", x_github_delivery, event)
-        return Response(status_code=200)
-
     # The signature passed, so the body really came from GitHub and may now be parsed.
     try:
         payload = json.loads(body)
@@ -74,10 +79,24 @@ async def webhook(
         logger.warning("webhook rejected: body is not JSON delivery=%s", x_github_delivery)
         return Response(status_code=400)
 
+    event = (x_github_event or "")[:64]
     reason = skip_reason(event, payload, bot_login(app_slug))
+    job = None
+    if not reason:
+        job = review_job(payload)
+        reason = None if job else "pull request payload lacks review fields"
+
+    # One transaction: a replayed delivery can never add a second job.
+    recorded = await run_in_threadpool(
+        record_delivery, factory, x_github_delivery, event, ("review", job) if job else None
+    )
+    if not recorded:
+        logger.info("webhook duplicate ignored delivery=%s event=%s", x_github_delivery, event)
+        return Response(status_code=200)
     if reason:
         logger.info("webhook ignored delivery=%s reason=%s", x_github_delivery, reason)
         return Response(status_code=200)
 
+    # Only enqueued: the worker fetches and analyzes, so GitHub gets its answer at once.
     logger.info("webhook accepted for review delivery=%s event=%s", x_github_delivery, event)
     return Response(status_code=202)

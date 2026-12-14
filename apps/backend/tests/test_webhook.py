@@ -13,14 +13,36 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from redline.db import session_scope
 from redline.main import app
-from redline.models import Delivery
+from redline.models import Delivery, Job
+from redline.worker import HANDLERS
 
 SECRET = "test-webhook-secret"
 
 
+REVIEW_FIELDS = {
+    "installation_id": 42,
+    "repo": "Shayan-Bhowmik/redline-sandbox",
+    "pr_number": 7,
+    "head_sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+}
+
+
+def pr_payload(action: str = "opened", sender: str = "octocat") -> dict[str, Any]:
+    return {
+        "action": action,
+        "sender": {"login": sender},
+        "installation": {"id": REVIEW_FIELDS["installation_id"]},
+        "repository": {"full_name": REVIEW_FIELDS["repo"]},
+        "pull_request": {
+            "draft": False,
+            "number": REVIEW_FIELDS["pr_number"],
+            "head": {"sha": REVIEW_FIELDS["head_sha"]},
+        },
+    }
+
+
 def pr_body(action: str = "opened", sender: str = "octocat") -> bytes:
-    payload = {"action": action, "sender": {"login": sender}, "pull_request": {"draft": False}}
-    return json.dumps(payload).encode()
+    return json.dumps(pr_payload(action, sender)).encode()
 
 
 BODY = pr_body()
@@ -52,6 +74,11 @@ def stored(factory: sessionmaker[Session]) -> int:
         return int(session.scalar(select(func.count()).select_from(Delivery)) or 0)
 
 
+def jobs(factory: sessionmaker[Session]) -> list[Job]:
+    with session_scope(factory) as session:
+        return list(session.scalars(select(Job)))
+
+
 @pytest.fixture(autouse=True)
 def env(monkeypatch: pytest.MonkeyPatch, migrated_factory: sessionmaker[Session]) -> None:
     # migrated_factory points DATABASE_URL at a fresh migrated database for every test.
@@ -72,7 +99,36 @@ def test_replayed_delivery_stored_once(
     assert post(BODY, sign(BODY)) == 202
     assert post(BODY, sign(BODY)) == 200
     assert stored(migrated_factory) == 1
+    assert len(jobs(migrated_factory)) == 1  # the replay added no second job
     assert "duplicate ignored" in caplog.text
+
+
+def test_accepted_delivery_enqueues_review_without_running_it(
+    migrated_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran: list[dict[str, Any]] = []
+    monkeypatch.setitem(HANDLERS, "review", ran.append)
+    assert post(BODY, sign(BODY)) == 202
+    [job] = jobs(migrated_factory)
+    assert (job.kind, job.status, job.attempts, job.payload) == (
+        "review",
+        "pending",
+        0,
+        REVIEW_FIELDS,
+    )
+    assert ran == []  # the webhook only enqueues; the worker does the work
+
+
+def test_payload_without_review_fields_ignored(
+    migrated_factory: sessionmaker[Session], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="redline.webhook")
+    payload = pr_payload()
+    del payload["installation"]
+    body = json.dumps(payload).encode()
+    assert post(body, sign(body)) == 200
+    assert "reason=pull request payload lacks review fields" in caplog.text
+    assert jobs(migrated_factory) == []
 
 
 def test_unsigned_request_cannot_claim_a_delivery_id(
@@ -136,10 +192,14 @@ def test_missing_config_fails_closed(monkeypatch: pytest.MonkeyPatch, name: str)
     ],
 )
 def test_unsupported_events_return_200_and_do_nothing(
-    event: str, body: bytes, caplog: pytest.LogCaptureFixture
+    event: str,
+    body: bytes,
+    caplog: pytest.LogCaptureFixture,
+    migrated_factory: sessionmaker[Session],
 ) -> None:
     caplog.set_level(logging.INFO, logger="redline.webhook")
     assert post(body, sign(body), event=event) == 200
+    assert jobs(migrated_factory) == []
     assert "webhook ignored" in caplog.text
     assert "accepted for review" not in caplog.text
 
