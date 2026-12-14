@@ -30,6 +30,14 @@ No organization or account permissions. "Request user authorization (OAuth) duri
 |---|---|
 | Pull request | Triggers a review on `opened`, `synchronize` and `reopened` (filtered in P1-06) |
 
+## Webhook verification
+
+- Every `POST /webhook` is checked before anything else reads the body: `X-Hub-Signature-256` must equal `sha256=` + hex HMAC-SHA256 of the **raw** body keyed with `GITHUB_WEBHOOK_SECRET` (`redline/signature.py`).
+- Comparison uses `hmac.compare_digest` on bytes (constant time; non-ASCII headers cannot raise).
+- Missing, malformed, forged or tampered: 401, logged with the delivery ID only (never the signature or secret).
+- Secret not configured: 500 for every delivery (fail closed); GitHub shows it as a failed delivery to redeliver later.
+- The body is never parsed in the webhook handler before verification passes; a test sends signed invalid JSON to prove nothing parses it.
+
 ## Secrets
 
 | Secret | Purpose | Development | Production |
