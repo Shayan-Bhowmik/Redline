@@ -40,6 +40,13 @@ No organization or account permissions. "Request user authorization (OAuth) duri
 - Event filter and loop guard (`redline/events.py`): only `pull_request` with action `opened`, `synchronize` or `reopened` is accepted (202). Drafts are skipped. Events whose `sender.login` is the app's own bot (`<GITHUB_APP_SLUG>[bot]`, compared case-insensitively) are ignored, so Redline never reacts to its own activity. Everything else gets 200 and nothing happens. A missing `GITHUB_APP_SLUG` fails closed with 500.
 - The body is never parsed in the webhook handler before verification passes: JSON is parsed only after the signature passes (unsigned malformed JSON gets 401, signed malformed JSON gets 400).
 
+## GitHub App authentication
+
+- `redline/github_app.py` signs a JWT with the app private key (RS256; `iat` 60 s in the past, `exp` 9 minutes later, `iss` = Client ID) and exchanges it at `POST /app/installations/{id}/access_tokens` for an installation token (valid 1 hour).
+- Installation tokens are cached in memory per installation and refreshed 5 minutes before `expires_at`, under a lock so concurrent workers refresh once. Nothing is written to disk or the database.
+- Neither the JWT nor tokens are logged; a test checks the log output at DEBUG level. Failed calls raise `httpx.HTTPStatusError`, whose message has the URL and status only.
+- API calls send `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2026-03-10` (latest per GitHub's API versions page, read 2026-12-14).
+
 ## Secrets
 
 | Secret | Purpose | Development | Production |
