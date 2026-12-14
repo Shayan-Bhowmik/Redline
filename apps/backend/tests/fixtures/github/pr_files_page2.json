@@ -295,6 +295,6 @@
     "blob_url": "https://github.com/Shayan-Bhowmik/redline-sandbox/blob/6dcb09b5b57875f334f61aebed695e2e4193db5e/.github/workflows/ci.yml",
     "raw_url": "https://github.com/Shayan-Bhowmik/redline-sandbox/raw/6dcb09b5b57875f334f61aebed695e2e4193db5e/.github/workflows/ci.yml",
     "contents_url": "https://api.github.com/repos/Shayan-Bhowmik/redline-sandbox/contents/.github/workflows/ci.yml?ref=6dcb09b5b57875f334f61aebed695e2e4193db5e",
-    "patch": "@@ -10,7 +10,7 @@ jobs:\n     steps:\n-      - uses: actions/checkout@v4\n+      - uses: actions/checkout@main\n       - run: make test"
+    "patch": "@@ -10,3 +10,3 @@ jobs:\n     steps:\n-      - uses: actions/checkout@v4\n+      - uses: actions/checkout@main\n       - run: make test"
   }
 ]
