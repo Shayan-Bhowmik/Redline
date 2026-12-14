@@ -25,8 +25,10 @@ Two terminals, both from the repository root.
 1. Backend:
 
    ```bash
-   uv run --directory apps/backend uvicorn redline.main:app --host 127.0.0.1 --port 8000
+   uv run --directory apps/backend --env-file ../../.env uvicorn redline.main:app --host 127.0.0.1 --port 8000
    ```
+
+   `--env-file` loads `GITHUB_WEBHOOK_SECRET` from the root `.env` (the path is relative to `apps/backend`). Without it every delivery gets 500.
 
 2. Forwarder (replace the channel URL with yours):
 
@@ -34,12 +36,12 @@ Two terminals, both from the repository root.
    npx --yes smee-client@5.0.0 -u https://smee.io/<your-channel> -t http://127.0.0.1:8000/webhook
    ```
 
-The backend logs one line per delivery, for example `webhook received delivery=<uuid> event=pull_request`.
+The backend logs one line per delivery, for example `webhook received delivery=<uuid> event=pull_request`, or `webhook rejected: bad signature delivery=<uuid>` with a 401.
 
 ## Security trade-offs
 
 - **The channel URL is the only protection on the smee side.** smee.io has no account and its home page states no terms, limits or retention. Treat the channel URL like a password: anyone who has it can watch events as they pass through the channel and can post fake events into it. Do not paste it in issues or docs.
-- **Fake events are handled by signature verification (P1-03).** smee forwards GitHub's headers, including `X-Hub-Signature-256`, so the backend verifies every request with the webhook secret and rejects anything that did not come from GitHub. Until P1-03 lands, the endpoint only logs headers and never reads the body.
+- **Fake events are rejected by signature verification (P1-03).** smee forwards GitHub's headers, including `X-Hub-Signature-256`, so the backend verifies every request with the webhook secret and answers 401 to anything that did not come from GitHub.
 - **Payloads pass through a third party.** Webhook payloads contain repository, pull request and installation metadata, not code contents or secrets. The development app is installed only on the public `redline-sandbox` repository, so nothing private passes through smee.
 - **Development only.** GitHub's docs say not to use smee.io in production. Production webhooks go straight to the Render URL (P6-07).
 - **The server stays local.** uvicorn binds to `127.0.0.1`, so nothing on your network or the internet can reach it directly; only the smee client on the same machine talks to it.
