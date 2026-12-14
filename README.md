@@ -37,6 +37,8 @@ uv run pytest
 
 Install the git hooks once: `uv run pre-commit install` (runs ruff, mypy and pytest on commit).
 
+Run the API locally: `uv run uvicorn redline.main:app --host 127.0.0.1 --port 8000`. To receive real GitHub webhooks, see [docs/local-webhooks.md](docs/local-webhooks.md).
+
 ### Dashboard
 
 _Coming in P5-02._
