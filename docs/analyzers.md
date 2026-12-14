@@ -82,7 +82,7 @@ Analyzers that parse a whole file (workflows, Terraform, Dockerfiles, Python) ge
 | Rule | Reported on | Detects |
 |---|---|---|
 | GHA001 | the `uses:` line | Step or reusable-workflow reference not pinned to a 40-character SHA; `actions/*`, `github/*`, local `./` actions and `docker://` images are exempt |
-| GHA002 | the `permissions` line | `write-all` at workflow or job level; `contents`, `actions`, `packages` or `id-token: write` at workflow level |
+| GHA002 | the `permissions` line (`write-all`), or the line of the scoped write | `write-all` at workflow or job level; `contents`, `actions`, `packages` or `id-token: write` at workflow level |
 | GHA003 | the line that checks out the head | `pull_request_target` plus `actions/checkout` with a head `ref` or `repository`, or a script using `gh pr checkout` or `refs/pull/` |
 | GHA004 | the script line with the expression | `${{ }}` with attacker-controlled context (issue, pull request, discussion title or body, comment and review bodies, commit messages and authors, head ref and label, `github.head_ref`, `workflow_run.head_branch`) inside `run:` or `actions/github-script` `script:` |
 | GHA005 | the first key of the block | Cloud keys from secrets: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AZURE_CREDENTIALS`, `ARM_CLIENT_SECRET`, `GOOGLE_CREDENTIALS` in `env`, or the `aws-access-key-id`, `aws-secret-access-key`, `credentials_json`, `creds` inputs |

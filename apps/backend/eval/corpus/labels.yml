@@ -1,0 +1,237 @@
+# Labeled corpus for rule precision (P2-11). Run: uv run python scripts/evaluate.py
+#
+# Labels are written by hand from each rule's definition in docs/adr/ADR-003-rule-catalog.md,
+# never copied from Redline's output: `RULE@line` is a line where a careful reviewer would want
+# that rule's comment. Policy:
+# - The rule's intent counts, not only its current wording: an equally unsafe variant of the
+#   same API is labeled (pickle.Unpickler for PY003, `curl | python3` for DKR003); a different
+#   library or problem class is not (jsonpickle, weak TLS versions, missing timeouts).
+# - Secret rules (SEC001-SEC004, TF004, DKR004) are one issue per line (ADR-003 dedupe), so a
+#   secret label is met by any secret rule on that line.
+# - Values written to look like documentation examples (AKIAIOSFODNN7EXAMPLE in a README) are
+#   not secrets; the same values used as real configuration (terragoat's provider keys) are.
+# - Files are reviewed as newly added files: every line counts as changed.
+# - `as` is the path the pipeline sees (it decides the file type, e.g. .github/workflows/).
+# - `{{fake:...}}` in own files is replaced by a generated fake at run time, so no key-shaped
+#   value is committed (same approach as the P2-05 tests).
+
+settings:
+  preset: strict
+  required_tags: [Owner, Environment]
+
+sources:
+  PyCQA/bandit:
+    url: https://github.com/PyCQA/bandit
+    commit: ed5626eb6027579df2567aefb35c5f78df13ee45
+    license: Apache-2.0
+  bridgecrewio/terragoat:
+    url: https://github.com/bridgecrewio/terragoat
+    commit: 729f8da62c6a85ce4af5ad3d123de97776d954c4
+    license: Apache-2.0
+  actions/starter-workflows:
+    url: https://github.com/actions/starter-workflows
+    commit: e3c451d60f119b71caebf13c98ac45da6e15b4b7
+    license: MIT
+  docker/awesome-compose:
+    url: https://github.com/docker/awesome-compose
+    commit: 2fee7d3e736cd8a6576bdbc8ac8b85508b5f5959
+    license: CC0-1.0
+
+files:
+  # ---- Own: workflows ----
+  - path: own/workflows/pr-title-check.yml
+    as: .github/workflows/pr-title-check.yml
+    expect: [GHA003@18, GHA004@21]
+  - path: own/workflows/deploy.yml
+    as: .github/workflows/deploy.yml
+    expect: [GHA002@7, GHA006@10, GHA005@13, GHA001@17, GHA001@19]
+  - path: own/workflows/comment-bot.yml
+    as: .github/workflows/comment-bot.yml
+    expect: [GHA002@8, GHA004@20]  # the scoped write's line
+  - path: own/workflows/hardened.yml
+    as: .github/workflows/hardened.yml
+    expect: []
+
+  # ---- Own: Terraform ----
+  - path: own/terraform/network.tf
+    expect: [TF001@40, TF001@52]
+  - path: own/terraform/storage.tf
+    expect: [TF005@3, TF005@9, TF005@14, TF006@19, TF003@26, TF003@31, TF003@42, TF003@54]
+  - path: own/terraform/iam.tf
+    expect: [TF002@18, TF002@19, TF004@55]
+  - path: own/terraform/variables.tf
+    expect: [TF004@12]
+
+  # ---- Own: Dockerfiles ----
+  - path: own/docker/api.Dockerfile
+    expect: [DKR001@1, DKR002@1, DKR004@3, DKR003@6, DKR003@7]
+  - path: own/docker/worker.Dockerfile
+    expect: []
+  - path: own/docker/legacy.Dockerfile
+    expect: [DKR002@1, DKR004@2, DKR003@3, DKR003@5, DKR001@10]
+
+  # ---- Own: Python ----
+  - path: own/python/admin_tools.py
+    expect: [PY001@11, PY002@15, PY003@20, PY004@25, PY004@30, PY004@31]
+  - path: own/python/safe_tools.py
+    expect: []
+
+  # ---- Own: secrets in any file ----
+  - path: own/secrets/settings.py
+    as: config/settings.py
+    expect: [SEC001@4, SEC003@5, SEC004@6]
+  - path: own/secrets/deploy-key.txt
+    as: ops/deploy-key.txt
+    expect: [SEC002@2]
+  - path: own/secrets/README.md
+    as: docs/README.md
+    expect: []
+
+  # ---- Public: PyCQA/bandit examples ----
+  - path: public/PyCQA_bandit/examples/eval.py
+    source: PyCQA/bandit
+    expect: [PY001@5]  # lines 3-4 pass constants, out of PY001's scope
+  - path: public/PyCQA_bandit/examples/exec.py
+    source: PyCQA/bandit
+    expect: []  # exec of a constant string
+  - path: public/PyCQA_bandit/examples/pickle_deserialize.py
+    source: PyCQA/bandit
+    expect: [PY003@7, PY003@12, PY003@15]  # 15: pickle.Unpickler(...).load()
+  - path: public/PyCQA_bandit/examples/yaml_load.py
+    source: PyCQA/bandit
+    expect: [PY003@9, PY003@22]
+  - path: public/PyCQA_bandit/examples/jsonpickle.py
+    source: PyCQA/bandit
+    expect: []  # a different library: outside PY003
+  - path: public/PyCQA_bandit/examples/subprocess_shell.py
+    source: PyCQA/bandit
+    # 12: a local function named Popen; 30-31: getoutput (no shell= argument, outside PY002);
+    # 46-49: truthy strings and 1 enable the shell; 52-54: truthy list, dict and variable too.
+    expect: [PY002@11, PY002@14, PY002@21, PY002@24, PY002@27, PY002@34, PY002@36, PY002@37,
+             PY002@38, PY002@41, PY002@43, PY002@46, PY002@47, PY002@48, PY002@49, PY002@52,
+             PY002@53, PY002@54]
+  - path: public/PyCQA_bandit/examples/requests-ssl-verify-disabled.py
+    source: PyCQA/bandit
+    expect: [PY004@6, PY004@8, PY004@10, PY004@12, PY004@14, PY004@16, PY004@18, PY004@22,
+             PY004@24, PY004@26, PY004@28, PY004@30, PY004@32, PY004@34, PY004@36, PY004@38,
+             PY004@40, PY004@42]
+  - path: public/PyCQA_bandit/examples/ssl-insecure-version.py
+    source: PyCQA/bandit
+    expect: []  # old protocol versions: not disabled verification
+  - path: public/PyCQA_bandit/examples/requests-missing-timeout.py
+    source: PyCQA/bandit
+    expect: []
+
+  # ---- Public: bridgecrewio/terragoat (vulnerable on purpose) ----
+  # Owner is required and no file sets it; tags written as merge({...}) still show their keys.
+  - path: public/bridgecrewio_terragoat/terraform/aws/iam.tf
+    source: bridgecrewio/terragoat
+    expect: [TF006@5, TF002@34, TF002@41]
+  - path: public/bridgecrewio_terragoat/terraform/aws/providers.tf
+    source: bridgecrewio/terragoat
+    expect: [TF004@10, TF004@11]  # plain-text provider keys (AWS's example values, used as config)
+  - path: public/bridgecrewio_terragoat/terraform/aws/kms.tf
+    source: bridgecrewio/terragoat
+    expect: [TF006@6]
+  - path: public/bridgecrewio_terragoat/terraform/aws/lambda.tf
+    source: bridgecrewio/terragoat
+    expect: [TF006@20, TF004@45, TF004@46, TF006@49]
+  - path: public/bridgecrewio_terragoat/terraform/aws/elb.tf
+    source: bridgecrewio/terragoat
+    expect: [TF006@28]
+  - path: public/bridgecrewio_terragoat/terraform/aws/s3.tf
+    source: bridgecrewio/terragoat
+    # The "bucket is public" comment refers to settings outside this file; S3 encryption is
+    # not checked (ADR-003). aws_s3_bucket_object supports tags.
+    expect: [TF006@8, TF006@27, TF006@49, TF006@74, TF006@101, TF006@128]
+  - path: public/bridgecrewio_terragoat/terraform/aws/rds.tf
+    source: bridgecrewio/terragoat
+    expect: [TF003@1, TF006@5, TF003@17, TF006@21, TF003@33, TF006@37, TF003@49, TF006@53,
+             TF003@65, TF006@69, TF003@81, TF006@85, TF003@97, TF006@101, TF003@113, TF006@117,
+             TF003@130, TF006@134]
+  - path: public/bridgecrewio_terragoat/terraform/aws/ec2.tf
+    source: bridgecrewio/terragoat
+    # 15-16: keys in user_data; 34: EBS volume without encryption; 53: a snapshot inherits
+    # the volume's encryption, not labeled; 94: SSH open to the internet (80 is not sensitive).
+    expect: [SEC001@15, SEC004@16, TF006@20, TF003@34, TF006@39, TF006@57, TF001@94, TF006@105,
+             TF006@121, TF006@141, TF006@161, TF006@179, TF006@196, TF006@235, TF006@256,
+             TF006@275]
+
+  # ---- Public: actions/starter-workflows ----
+  - path: public/actions_starter-workflows/ci/python-app.yml
+    as: .github/workflows/python-app.yml
+    source: actions/starter-workflows
+    expect: [GHA006@16]
+  - path: public/actions_starter-workflows/ci/docker-image.yml
+    as: .github/workflows/docker-image.yml
+    source: actions/starter-workflows
+    expect: [GHA007@1, GHA006@11]
+  - path: public/actions_starter-workflows/ci/node.js.yml
+    as: .github/workflows/node.js.yml
+    source: actions/starter-workflows
+    expect: [GHA007@4, GHA006@13]
+  - path: public/actions_starter-workflows/ci/rust.yml
+    as: .github/workflows/rust.yml
+    source: actions/starter-workflows
+    expect: [GHA007@1, GHA006@13]
+  - path: public/actions_starter-workflows/ci/super-linter.yml
+    as: .github/workflows/super-linter.yml
+    source: actions/starter-workflows
+    expect: [GHA007@7, GHA006@15]
+  - path: public/actions_starter-workflows/ci/gem-push.yml
+    as: .github/workflows/gem-push.yml
+    source: actions/starter-workflows
+    expect: [GHA006@10]
+  - path: public/actions_starter-workflows/ci/docker-publish.yml
+    as: .github/workflows/docker-publish.yml
+    source: actions/starter-workflows
+    expect: [GHA006@26]  # third-party actions are SHA-pinned; job sets its permissions
+  - path: public/actions_starter-workflows/deployments/aws.yml
+    as: .github/workflows/aws.yml
+    source: actions/starter-workflows
+    expect: [GHA006@47, GHA001@57, GHA005@59, GHA001@65, GHA001@82, GHA001@89]
+  - path: public/actions_starter-workflows/ci/python-publish.yml
+    as: .github/workflows/python-publish.yml
+    source: actions/starter-workflows
+    expect: [GHA006@19, GHA006@41, GHA001@68]
+  - path: public/actions_starter-workflows/ci/go-ossf-slsa3-publish.yml
+    as: .github/workflows/go-ossf-slsa3-publish.yml
+    source: actions/starter-workflows
+    # The SLSA Go builder must be referenced as @vX.Y.Z; "the build will fail if you ...
+    # reference it by a hash" (slsa-github-generator internal/builders/go/README.md, read
+    # 2026-12-14). So the tag on line 32 is correct and GHA001 there is a false positive.
+    expect: []
+
+  # ---- Public: docker/awesome-compose ----
+  # Every final stage runs as root. Moving tags like lts-slim or alpine are outside DKR002
+  # (":latest or no tag"); COPY --from=<image> is not a base image.
+  - path: public/docker_awesome-compose/flask/app/Dockerfile
+    source: docker/awesome-compose
+    expect: [DKR001@15]
+  - path: public/docker_awesome-compose/django/app/Dockerfile
+    source: docker/awesome-compose
+    expect: [DKR001@12]
+  - path: public/docker_awesome-compose/fastapi/Dockerfile
+    source: docker/awesome-compose
+    expect: [DKR001@16]
+  - path: public/docker_awesome-compose/react-express-mongodb/backend/Dockerfile
+    source: docker/awesome-compose
+    expect: [DKR001@20]
+  - path: public/docker_awesome-compose/nginx-golang/backend/Dockerfile
+    source: docker/awesome-compose
+    expect: [DKR001@39]
+  - path: public/docker_awesome-compose/spring-postgres/backend/Dockerfile
+    source: docker/awesome-compose
+    expect: [DKR001@31]
+  - path: public/docker_awesome-compose/react-nginx/Dockerfile
+    source: docker/awesome-compose
+    expect: [DKR001@46]
+  - path: public/docker_awesome-compose/angular/angular/Dockerfile
+    source: docker/awesome-compose
+    expect: [DKR001@16]
+  - path: public/docker_awesome-compose/vuejs/vuejs/Dockerfile
+    source: docker/awesome-compose
+    expect: [DKR001@15]
+  - path: public/docker_awesome-compose/nginx-flask-mysql/proxy/Dockerfile
+    source: docker/awesome-compose
+    expect: [DKR001@1]

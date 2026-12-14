@@ -39,6 +39,8 @@ Database: `DATABASE_URL` (default `sqlite:///./redline.db` inside `apps/backend`
 
 Check the GitHub App credentials (lists installations, permissions and repositories; prints no tokens): `uv run --env-file ../../.env python scripts/list_repos.py`.
 
+Measure rule precision on the labeled corpus (prints the table and saves `docs/evaluation/rule-precision.md`; no network, no credentials): `uv run python scripts/evaluate.py`. The corpus and its attribution are in `apps/backend/eval/corpus/`.
+
 Install the git hooks once: `uv run pre-commit install` (runs ruff, mypy and pytest on commit).
 
 Run the API locally: `uv run --env-file ../../.env uvicorn redline.main:app --host 127.0.0.1 --port 8000` (needs `GITHUB_WEBHOOK_SECRET` in the root `.env`). To receive real GitHub webhooks, see [docs/local-webhooks.md](docs/local-webhooks.md).

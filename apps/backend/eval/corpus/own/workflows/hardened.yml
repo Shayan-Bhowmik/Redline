@@ -1,0 +1,24 @@
+name: Label pull requests
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  contents: read
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/labeler@8558fd74291d67161a8a78ce36a881fa63b766a9 # v5.0.0
+      - name: Log the title safely
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: echo "Labeled: $TITLE"
+      - uses: docker/setup-buildx-action@f95db51fddba0c2d1ec667646a06c2ce06100226 # v3.0.0
+  reuse:
+    uses: ./.github/workflows/shared.yml
