@@ -38,7 +38,8 @@ Two terminals, both from the repository root.
 
 The backend logs one line per delivery:
 
-- `webhook accepted for review delivery=<uuid> event=pull_request` (202): a pull request was opened, pushed to (`synchronize`) or reopened, is not a draft, and was not caused by Redline's own bot.
+- `webhook accepted for review delivery=<uuid> event=pull_request` (202): a pull request was opened, pushed to (`synchronize`) or reopened, is not a draft, and was not caused by Redline's own bot. A `review` job is stored with the delivery; the webhook returns without doing the work.
+- `review fetched N files ...` then `job <id> review done` (`redline.worker`): the background worker picked the job up, usually within 2 seconds. A failure logs `job <id> review failed attempt N, retry at ...`; after 5 attempts `... dead after 5 attempts`.
 - `webhook ignored delivery=<uuid> reason=...` (200): any other event or action, a draft, or the app's own activity.
 - `webhook duplicate ignored ...` (200): a redelivery of an ID already stored.
 - `webhook rejected: ...` (401 bad signature, 400 missing ID or non-JSON body).
