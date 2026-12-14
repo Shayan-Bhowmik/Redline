@@ -1,12 +1,18 @@
+import base64
+import binascii
 import logging
 from dataclasses import dataclass
+from urllib.parse import quote
 
 from redline.github_app import GitHubApp
+from redline.rules import file_type
 
 logger = logging.getLogger("redline.github")
 
 # GitHub's pull request files endpoint returns at most this many files, whatever the PR size.
 MAX_FILES = 3000
+# Analyzers parse whole files only up to this size; GitHub inlines content up to 1 MB.
+MAX_CONTENT_BYTES = 512_000
 
 
 @dataclass(frozen=True)
@@ -45,3 +51,42 @@ def fetch_pr_files(
         )
         for f in raw
     ]
+
+
+def fetch_contents(
+    app: GitHubApp, installation_id: int, repo_full_name: str, ref: str, files: list[ChangedFile]
+) -> dict[str, str]:
+    """Full text at `ref` of each changed file an analyzer parses as a whole.
+
+    Skips removed files, file types no analyzer parses, and anything binary, too large or not
+    a regular file; those files are still analyzed from their patch where possible.
+    """
+    token = app.installation_token(installation_id)
+    contents: dict[str, str] = {}
+    for changed in files:
+        if changed.status == "removed" or file_type(changed.filename) is None:
+            continue
+        data = app.get(
+            f"/repos/{repo_full_name}/contents/{quote(changed.filename, safe='/')}",
+            token,
+            params={"ref": ref},
+        )
+        text = _decode(data)
+        if text is None:
+            logger.info("no full text for %s (binary, too large or not a file)", changed.filename)
+        else:
+            contents[changed.filename] = text
+    return contents
+
+
+def _decode(data: object) -> str | None:
+    if not isinstance(data, dict) or data.get("type") != "file":
+        return None  # a directory listing, symlink or submodule
+    if data.get("encoding") != "base64" or data.get("size", 0) > MAX_CONTENT_BYTES:
+        return None  # over 1 MB GitHub sends encoding "none" and no content
+    try:
+        raw = base64.b64decode(data.get("content", ""))
+        text = raw.decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError):
+        return None
+    return None if "\x00" in text else text

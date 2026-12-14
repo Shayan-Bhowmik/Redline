@@ -70,3 +70,25 @@ Not reported (allow-list):
 Messages show only the first 4 characters and the length of a value, for example `ghp_… (40 characters)`. A path-based allow-list (for example `tests/fixtures/**`) comes with repository settings in P2-10.
 
 Fixtures in `tests/test_secrets.py` assemble realistic keys and tokens at runtime from a seeded generator, so no complete fake secret is stored in the repository: GitHub push protection could otherwise block the push.
+
+## Full file contents
+
+Analyzers that parse a whole file (workflows, Terraform, Dockerfiles, Python) get `SourceFile.content`, fetched by `fetch_contents` in `redline/pr_files.py` from `GET /repos/{owner}/{repo}/contents/{path}?ref=<head sha>` (needs only the app's existing Contents: read permission). It fetches only those file types, skips removed files, and leaves `content` as `None` for anything binary (NUL bytes or invalid UTF-8), larger than 512 KB, or not a regular file. GitHub inlines base64 content only up to 1 MB, so the cap is below that limit.
+
+## Built-in: GitHub Actions workflows (GHA001-GHA007)
+
+`redline/analyzers/workflows.py` parses `.github/workflows/*.yml|yaml` with `yaml.compose` (a node tree with line numbers; no Python objects are built from the file). It needs the full file; without it, or for invalid YAML, it reports nothing.
+
+| Rule | Reported on | Detects |
+|---|---|---|
+| GHA001 | the `uses:` line | Step or reusable-workflow reference not pinned to a 40-character SHA; `actions/*`, `github/*`, local `./` actions and `docker://` images are exempt |
+| GHA002 | the `permissions` line | `write-all` at workflow or job level; `contents`, `actions`, `packages` or `id-token: write` at workflow level |
+| GHA003 | the line that checks out the head | `pull_request_target` plus `actions/checkout` with a head `ref` or `repository`, or a script using `gh pr checkout` or `refs/pull/` |
+| GHA004 | the script line with the expression | `${{ }}` with attacker-controlled context (issue, pull request, discussion title or body, comment and review bodies, commit messages and authors, head ref and label, `github.head_ref`, `workflow_run.head_branch`) inside `run:` or `actions/github-script` `script:` |
+| GHA005 | the first key of the block | Cloud keys from secrets: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AZURE_CREDENTIALS`, `ARM_CLIENT_SECRET`, `GOOGLE_CREDENTIALS` in `env`, or the `aws-access-key-id`, `aws-secret-access-key`, `credentials_json`, `creds` inputs |
+| GHA006 | the job's key line | Job without `timeout-minutes` (jobs that call a reusable workflow are skipped: GitHub does not allow the key there) |
+| GHA007 | the first top-level key | No top-level `permissions`, unless every job sets its own |
+
+Since findings are kept only on changed lines (P2-04), whole-file rules (GHA006, GHA007) appear when the reported line is part of the change, for example in a new workflow.
+
+Sources (read 2026-12-14): GitHub's "Secure use reference" (pin to a full-length SHA; pass untrusted input through an intermediate environment variable), GitHub Security Lab's "Untrusted input" list, the workflow syntax reference (`timeout-minutes` default 360) and "Reusing workflow configurations" (keywords allowed on a job that calls a reusable workflow).
