@@ -1,6 +1,7 @@
 from alembic import context
 from sqlalchemy import pool
 
+from redline import models  # noqa: F401  (registers tables on Base.metadata for autogenerate)
 from redline.db import Base, database_url, make_engine
 
 target_metadata = Base.metadata

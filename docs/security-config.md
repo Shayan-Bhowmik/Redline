@@ -36,6 +36,7 @@ No organization or account permissions. "Request user authorization (OAuth) duri
 - Comparison uses `hmac.compare_digest` on bytes (constant time; non-ASCII headers cannot raise).
 - Missing, malformed, forged or tampered: 401, logged with the delivery ID only (never the signature or secret).
 - Secret not configured: 500 for every delivery (fail closed); GitHub shows it as a failed delivery to redeliver later.
+- Replay protection: after the signature passes, `X-GitHub-Delivery` is stored in `deliveries` (primary key). A repeat gets 200 and is not processed again. Recording happens only after verification, so unsigned requests cannot pre-claim delivery IDs. A missing or over-64-character ID gets 400. Rows older than 7 days are deleted at startup.
 - The body is never parsed in the webhook handler before verification passes; a test sends signed invalid JSON to prove nothing parses it.
 
 ## Secrets

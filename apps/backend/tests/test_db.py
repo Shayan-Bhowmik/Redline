@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -11,14 +11,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sess
 
 from redline.db import database_url, make_engine, session_scope
 
-BACKEND = Path(__file__).resolve().parents[1]
-
-
-def alembic_config(monkeypatch: pytest.MonkeyPatch, url: str) -> Config:
-    monkeypatch.setenv("DATABASE_URL", url)
-    config = Config(toml_file=str(BACKEND / "pyproject.toml"))
-    config.set_main_option("script_location", str(BACKEND / "migrations"))
-    return config
+AlembicConfig = Callable[[str], Config]
 
 
 # Test-only tables on their own metadata, so they never leak into the app's models.
@@ -50,10 +43,10 @@ def factory(tmp_path: Path) -> Iterator[sessionmaker[Session]]:
 
 
 def test_migrations_upgrade_and_downgrade_on_fresh_sqlite(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, alembic_config: AlembicConfig
 ) -> None:
     url = f"sqlite:///{tmp_path / 'fresh.db'}"
-    config = alembic_config(monkeypatch, url)
+    config = alembic_config(url)
     head = ScriptDirectory.from_config(config).get_current_head()
 
     command.upgrade(config, "head")
@@ -68,9 +61,9 @@ def test_migrations_upgrade_and_downgrade_on_fresh_sqlite(
     engine.dispose()
 
 
-def test_migrations_render_postgres_sql_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_migrations_render_postgres_sql_offline(alembic_config: AlembicConfig) -> None:
     # Offline mode emits SQL without a server, proving the migrations compile for Postgres.
-    config = alembic_config(monkeypatch, "postgresql+psycopg://user:pass@localhost/redline")
+    config = alembic_config("postgresql+psycopg://user:pass@localhost/redline")
     command.upgrade(config, "head", sql=True)
 
 
