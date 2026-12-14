@@ -1,0 +1,29 @@
+from typing import Any
+
+REVIEW_ACTIONS = frozenset({"opened", "synchronize", "reopened"})
+
+
+def bot_login(app_slug: str) -> str:
+    """GitHub acts for an app as the user `<slug>[bot]`."""
+    return f"{app_slug}[bot]"
+
+
+def skip_reason(event: str, payload: Any, own_bot: str) -> str | None:
+    """Why this verified delivery needs no review, or None if it should be reviewed."""
+    if event != "pull_request":
+        return f"event {event or '(none)'}"
+    if not isinstance(payload, dict):
+        return "payload is not an object"
+    action = payload.get("action")
+    if action not in REVIEW_ACTIONS:
+        return f"action {action}"
+    sender = payload.get("sender")
+    # Logins are case-insensitive on GitHub; never react to our own activity.
+    if isinstance(sender, dict) and str(sender.get("login", "")).lower() == own_bot.lower():
+        return "sent by own bot"
+    pull_request = payload.get("pull_request")
+    if not isinstance(pull_request, dict):
+        return "no pull_request object"
+    if pull_request.get("draft") is True:
+        return "draft pull request"
+    return None

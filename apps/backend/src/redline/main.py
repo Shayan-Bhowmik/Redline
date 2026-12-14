@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 from collections.abc import AsyncIterator
@@ -10,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from redline.db import session_factory
 from redline.deliveries import delete_old_deliveries, record_delivery
+from redline.events import bot_login, skip_reason
 from redline.signature import is_valid_signature
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -43,8 +45,10 @@ async def webhook(
     x_hub_signature_256: Annotated[str | None, Header()] = None,
 ) -> Response:
     secret = os.environ.get("GITHUB_WEBHOOK_SECRET", "")
-    if not secret:
-        logger.error("GITHUB_WEBHOOK_SECRET is not set; rejecting delivery=%s", x_github_delivery)
+    app_slug = os.environ.get("GITHUB_APP_SLUG", "")
+    if not secret or not app_slug:
+        # Fail closed: without the secret we cannot verify, without the slug no loop guard.
+        logger.error("webhook secret or app slug not set; delivery=%s", x_github_delivery)
         return Response(status_code=500)
 
     # Raw bytes only; nothing may parse the body before the signature is checked.
@@ -63,5 +67,17 @@ async def webhook(
         logger.info("webhook duplicate ignored delivery=%s event=%s", x_github_delivery, event)
         return Response(status_code=200)
 
-    logger.info("webhook received delivery=%s event=%s", x_github_delivery, event)
+    # The signature passed, so the body really came from GitHub and may now be parsed.
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        logger.warning("webhook rejected: body is not JSON delivery=%s", x_github_delivery)
+        return Response(status_code=400)
+
+    reason = skip_reason(event, payload, bot_login(app_slug))
+    if reason:
+        logger.info("webhook ignored delivery=%s reason=%s", x_github_delivery, reason)
+        return Response(status_code=200)
+
+    logger.info("webhook accepted for review delivery=%s event=%s", x_github_delivery, event)
     return Response(status_code=202)

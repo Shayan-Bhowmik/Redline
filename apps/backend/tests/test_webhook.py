@@ -1,8 +1,10 @@
 import hashlib
 import hmac
+import json
 import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,7 +16,14 @@ from redline.main import app
 from redline.models import Delivery
 
 SECRET = "test-webhook-secret"
-BODY = b'{"action": "opened"}'
+
+
+def pr_body(action: str = "opened", sender: str = "octocat") -> bytes:
+    payload = {"action": action, "sender": {"login": sender}, "pull_request": {"draft": False}}
+    return json.dumps(payload).encode()
+
+
+BODY = pr_body()
 DELIVERY = "72d3162e-cc78-11e3-81ab-4c9367dc0958"
 
 client = TestClient(app)
@@ -24,8 +33,13 @@ def sign(body: bytes, secret: str = SECRET) -> str:
     return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 
 
-def post(body: bytes, signature: str | None, delivery: str | None = DELIVERY) -> int:
-    headers = {"X-GitHub-Event": "pull_request"}
+def post(
+    body: bytes,
+    signature: str | None,
+    delivery: str | None = DELIVERY,
+    event: str = "pull_request",
+) -> int:
+    headers = {"X-GitHub-Event": event}
     if delivery is not None:
         headers["X-GitHub-Delivery"] = delivery
     if signature is not None:
@@ -42,12 +56,13 @@ def stored(factory: sessionmaker[Session]) -> int:
 def env(monkeypatch: pytest.MonkeyPatch, migrated_factory: sessionmaker[Session]) -> None:
     # migrated_factory points DATABASE_URL at a fresh migrated database for every test.
     monkeypatch.setenv("GITHUB_WEBHOOK_SECRET", SECRET)
+    monkeypatch.setenv("GITHUB_APP_SLUG", "redline-gate-dev")
 
 
 def test_valid_signature_accepted_and_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, logger="redline.webhook")
     assert post(BODY, sign(BODY)) == 202
-    assert f"delivery={DELIVERY} event=pull_request" in caplog.text
+    assert f"accepted for review delivery={DELIVERY} event=pull_request" in caplog.text
 
 
 def test_replayed_delivery_stored_once(
@@ -88,10 +103,14 @@ def test_tampered_body_rejected() -> None:
     assert post(b'{"action": "closed"}', sign(BODY)) == 401
 
 
-def test_invalid_json_with_valid_signature_is_not_parsed() -> None:
-    # Proves the endpoint never parses the body: malformed JSON still gets 202 when signed.
+def test_unsigned_invalid_json_gets_401_not_a_parse_error() -> None:
+    # The signature check runs first, so an unverified body never reaches the JSON parser.
+    assert post(b"not json {", None) == 401
+
+
+def test_signed_invalid_json_rejected_after_verification() -> None:
     body = b"not json {"
-    assert post(body, sign(body)) == 202
+    assert post(body, sign(body)) == 400
 
 
 def test_rejection_logs_never_contain_the_signature(caplog: pytest.LogCaptureFixture) -> None:
@@ -101,9 +120,46 @@ def test_rejection_logs_never_contain_the_signature(caplog: pytest.LogCaptureFix
     assert signature not in caplog.text
 
 
-def test_unset_secret_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("GITHUB_WEBHOOK_SECRET")
+@pytest.mark.parametrize("name", ["GITHUB_WEBHOOK_SECRET", "GITHUB_APP_SLUG"])
+def test_missing_config_fails_closed(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.delenv(name)
     assert post(BODY, sign(BODY)) == 500
+
+
+@pytest.mark.parametrize(
+    ("event", "body"),
+    [
+        ("push", BODY),
+        ("ping", b'{"zen": "Keep it logically awesome."}'),
+        ("pull_request", pr_body(action="closed")),
+        ("pull_request", pr_body(action="labeled")),
+    ],
+)
+def test_unsupported_events_return_200_and_do_nothing(
+    event: str, body: bytes, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="redline.webhook")
+    assert post(body, sign(body), event=event) == 200
+    assert "webhook ignored" in caplog.text
+    assert "accepted for review" not in caplog.text
+
+
+@pytest.mark.parametrize("action", ["opened", "synchronize", "reopened"])
+def test_never_reacts_to_own_bot(action: str, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO, logger="redline.webhook")
+    body = pr_body(action=action, sender="redline-gate-dev[bot]")
+    assert post(body, sign(body)) == 200
+    assert "reason=sent by own bot" in caplog.text
+    assert "accepted for review" not in caplog.text
+
+
+def test_draft_pull_request_ignored(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO, logger="redline.webhook")
+    payload: dict[str, Any] = json.loads(BODY)
+    payload["pull_request"]["draft"] = True
+    body = json.dumps(payload).encode()
+    assert post(body, sign(body)) == 200
+    assert "reason=draft pull request" in caplog.text
 
 
 def test_webhook_rejects_get() -> None:

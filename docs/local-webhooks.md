@@ -36,7 +36,12 @@ Two terminals, both from the repository root.
    npx --yes smee-client@5.0.0 -u https://smee.io/<your-channel> -t http://127.0.0.1:8000/webhook
    ```
 
-The backend logs one line per delivery: `webhook received delivery=<uuid> event=pull_request` (202), `webhook duplicate ignored ...` (200, a redelivery of an ID already stored), or `webhook rejected: bad signature ...` (401).
+The backend logs one line per delivery:
+
+- `webhook accepted for review delivery=<uuid> event=pull_request` (202): a pull request was opened, pushed to (`synchronize`) or reopened, is not a draft, and was not caused by Redline's own bot.
+- `webhook ignored delivery=<uuid> reason=...` (200): any other event or action, a draft, or the app's own activity.
+- `webhook duplicate ignored ...` (200): a redelivery of an ID already stored.
+- `webhook rejected: ...` (401 bad signature, 400 missing ID or non-JSON body).
 
 ## Security trade-offs
 
