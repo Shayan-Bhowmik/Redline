@@ -1,0 +1,47 @@
+# Security configuration
+
+What Redline is allowed to do, and where every secret lives. Grows with each ticket; completed in P8-03. Never put a secret value in this file, only its name and location.
+
+## GitHub Apps
+
+Two separate apps, so development never touches production data or credentials.
+
+| | Development | Production |
+|---|---|---|
+| Name | Redline Gate Dev (slug `redline-gate-dev`, bot `redline-gate-dev[bot]`) | Redline Gate (slug `redline-gate`, P6-07) |
+| Installable on | Only this account (private) | Only this account (private) |
+| Installed on | `redline-sandbox` repository only | `Redline` and `redline-sandbox` (P7-08) |
+| Webhook URL | Placeholder until the local tunnel in P1-02 | Render service URL (P6-07) |
+
+### Permissions (least privilege)
+
+| Scope | Permission | Access | Why |
+|---|---|---|---|
+| Repository | Contents | Read-only | Read changed files when a patch is missing or truncated |
+| Repository | Metadata | Read-only | Mandatory for every GitHub App; repository names and IDs |
+| Repository | Pull requests | Read and write | Read the changed files and diff; post the review with inline comments |
+| Everything else | - | No access | Not needed |
+
+No organization or account permissions. "Request user authorization (OAuth) during installation" is off; dashboard login uses a separate OAuth app (P4-03).
+
+### Events
+
+| Event | Why |
+|---|---|
+| Pull request | Triggers a review on `opened`, `synchronize` and `reopened` (filtered in P1-06) |
+
+## Secrets
+
+| Secret | Purpose | Development | Production |
+|---|---|---|---|
+| `GITHUB_WEBHOOK_SECRET` | Verifies `X-Hub-Signature-256` on webhooks (P1-03) | Owner's untracked `.env` | Render environment variable (P6-05) |
+| GitHub App private key (`.pem`) | Signs the app JWT (RS256) to get installation tokens (P1-07) | File outside the repo; base64 in `.env` as `GITHUB_APP_PRIVATE_KEY_BASE64` | Render environment variable (P6-05) |
+
+Not secret, but kept in `.env` with the rest: `GITHUB_APP_CLIENT_ID` (JWT `iss`; GitHub recommends the Client ID over the App ID).
+
+Rules:
+
+- `.env`, `*.pem` and `*.key` are git-ignored. Only `.env.example` with empty placeholders is committed.
+- The webhook secret is random with high entropy (32 random bytes, hex), generated on the owner's machine.
+- Private keys never expire; GitHub keeps only the public half. Rotation: generate a new key, update `.env` or the host variable, confirm the app works, then delete the old key in the app settings. Up to 25 keys can exist at once, so rotation needs no downtime.
+- Secrets never appear in logs, test fixtures or docs.
