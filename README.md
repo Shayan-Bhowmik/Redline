@@ -35,6 +35,8 @@ uv run mypy
 uv run pytest
 ```
 
+Database: `DATABASE_URL` (default `sqlite:///./redline.db` inside `apps/backend`). Apply migrations with `uv run alembic upgrade head`; create one with `uv run alembic revision -m "..."` (ruff tidies the new file automatically).
+
 Install the git hooks once: `uv run pre-commit install` (runs ruff, mypy and pytest on commit).
 
 Run the API locally: `uv run --env-file ../../.env uvicorn redline.main:app --host 127.0.0.1 --port 8000` (needs `GITHUB_WEBHOOK_SECRET` in the root `.env`). To receive real GitHub webhooks, see [docs/local-webhooks.md](docs/local-webhooks.md).
