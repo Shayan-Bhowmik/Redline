@@ -8,12 +8,14 @@ repos:
         language: system
         types: [python]
         files: ^apps/backend/
+        exclude: ^apps/backend/eval/corpus/  # labeled samples, insecure on purpose: never edit
       - id: ruff-format
         name: ruff format
         entry: uv run --project apps/backend ruff format
         language: system
         types: [python]
         files: ^apps/backend/
+        exclude: ^apps/backend/eval/corpus/
       - id: mypy
         name: mypy
         entry: uv run --directory apps/backend mypy
