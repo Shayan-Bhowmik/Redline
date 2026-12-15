@@ -16,7 +16,7 @@ from redline.github_app import GitHubApp, make_http
 from redline.jobs import claim_job, fail_job, finish_job, recover_stuck_jobs
 from redline.pr_files import fetch_contents, fetch_pr_files
 from redline.review import MAX_FINDINGS, analyze_pull_request, select_files
-from redline.store import save_review, saved_settings
+from redline.store import fail_review, save_review, saved_settings
 from redline.threads import fixed_threads, resolve_threads, review_threads, split
 
 logger = logging.getLogger("redline.worker")
@@ -50,9 +50,14 @@ def review(payload: dict[str, Any]) -> None:
             repo,
             payload["pr_number"],
         )
+        if "review_id" in payload:
+            fail_review(payload["review_id"])
         return
-    # Also makes a retry safe when GitHub took the review but the answer was lost.
-    if already_reviewed(app, payload, bot):
+    # Also makes a retry safe when GitHub took the review but the answer was lost. A rerun asked
+    # for in the dashboard reviews the same commit again on purpose.
+    # shortcut: so a rerun retried after GitHub took it but the save failed posts twice; rare,
+    # store the posted review ID before saving if it shows up.
+    if "review_id" not in payload and already_reviewed(app, payload, bot):
         logger.info(
             "review skipped: head commit already reviewed delivery=%s repo=%s pr=%d sha=%s",
             payload.get("delivery_id"),
@@ -144,6 +149,8 @@ def run_once(factory: sessionmaker[Session], now: Callable[[], datetime] = _now)
     except Exception as exc:
         retry_at = fail_job(factory, job, f"{type(exc).__name__}: {exc}", now())
         if retry_at is None:
+            if "review_id" in job.payload:
+                fail_review(job.payload["review_id"], factory)
             logger.exception(
                 "job %d %s dead after %d attempts delivery=%s",
                 job.id,

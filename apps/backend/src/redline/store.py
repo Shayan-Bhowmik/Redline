@@ -25,10 +25,11 @@ def save_review(
     factory: sessionmaker[Session] | None = None,
     now: datetime | None = None,
 ) -> bool:
-    """Store a posted review, all its findings and the day's usage in one transaction.
+    """Store a posted review, all its findings and the day's usage in one transaction. A rerun
+    (`review_id` in the job) completes its pending record instead of adding one.
 
-    Returns False if this commit's review is already stored (a replay); then nothing changes,
-    so usage is never counted twice. Finding messages are redacted by the analyzers (FR-19).
+    Returns False if this review is already stored (a replay); then nothing changes, so usage
+    is never counted twice. Finding messages are redacted by the analyzers (FR-19).
     """
     now = now or datetime.now(UTC)
     counts = dict(Counter(f.severity.value for f in findings))
@@ -36,17 +37,20 @@ def save_review(
         with session_scope(factory) as session:
             installation = upsert_installation(session, job["installation_id"], job["account"], now)
             repository = upsert_repository(session, job["repo_id"], job["repo"], installation.id)
-            review = Review(
-                repository_id=repository.id,
-                pr_number=job["pr_number"],
-                head_sha=job["head_sha"],
-                status="posted",
-                counts=counts,
-                duration_ms=duration_ms,
-                github_review_id=github_review_id,
-                created_at=now,
-            )
-            session.add(review)
+            if "review_id" in job:  # a rerun: its record was created when it was asked for
+                review = session.get(Review, job["review_id"])
+                if review is None or review.status != "pending":
+                    return False  # already completed by an earlier attempt
+            else:
+                review = Review(
+                    repository_id=repository.id,
+                    pr_number=job["pr_number"],
+                    head_sha=job["head_sha"],
+                    created_at=now,
+                )
+                session.add(review)
+            review.status, review.counts = "posted", counts
+            review.duration_ms, review.github_review_id = duration_ms, github_review_id
             session.flush()  # a replay fails here, on the unique (repo, PR, commit, run)
             session.add_all(
                 Finding(
@@ -66,6 +70,14 @@ def save_review(
         # racing; impossible with the one worker thread, revisit if workers run in parallel.
         return False
     return True
+
+
+def fail_review(review_id: int, factory: sessionmaker[Session] | None = None) -> None:
+    """A rerun that will not be posted: its pending record says so."""
+    with session_scope(factory) as session:
+        review = session.get(Review, review_id)
+        if review is not None and review.status == "pending":
+            review.status = "failed"
 
 
 def upsert_installation(
