@@ -21,6 +21,7 @@ from redline.access import sync_access
 from redline.db import session_scope
 from redline.github_app import API_URL, GitHubApp
 from redline.models import User
+from redline.rules import RULES
 
 NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
 
@@ -173,6 +174,22 @@ def test_invalid_settings_rejected_with_reasons(
     assert client().get(f"/repos/{rid}/settings", headers=bearer(token)).json()["settings"] == {}
 
 
+def test_rules_list_the_whole_catalog(migrated_factory: sessionmaker[Session]) -> None:
+    """The settings form shows exactly the rules the analyzers check, in catalog order."""
+    token = make_user(migrated_factory, 1, [repo(3001, "org/app", admin=False)])
+    rules = client().get("/rules", headers=bearer(token)).json()
+    assert [r["id"] for r in rules] == list(RULES)
+    assert rules[0] == {
+        "id": "SEC001",
+        "title": "AWS access key",
+        "severity": "critical",
+        "file_type": "any",
+        "on_by_default": True,
+    }
+    assert next(r for r in rules if r["id"] == "TF006")["on_by_default"] is False
+    assert all(r["title"] for r in rules)
+
+
 @pytest.mark.parametrize(
     ("method", "path"),
     [
@@ -180,6 +197,7 @@ def test_invalid_settings_rejected_with_reasons(
         ("get", "/repos"),
         ("get", "/repos/1/settings"),
         ("put", "/repos/1/settings"),
+        ("get", "/rules"),
     ],
 )
 def test_endpoints_require_sign_in(

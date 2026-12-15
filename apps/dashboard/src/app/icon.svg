@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26">
+  <!-- Same mark as src/components/logo.tsx: white tile, red line tilted -14 degrees. -->
+  <rect width="26" height="26" rx="8" fill="#ffffff"/>
+  <rect x="5" y="11.5" width="16" height="3" rx="1.5" fill="#ff3b4e" transform="rotate(-14 13 13)"/>
+</svg>

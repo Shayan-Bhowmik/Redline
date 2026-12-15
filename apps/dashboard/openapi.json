@@ -647,6 +647,57 @@
         }
       }
     },
+    "/rules": {
+      "get": {
+        "summary": "List Rules",
+        "description": "The rule catalog (ADR-003), in catalog order, for the dashboard's settings form.",
+        "operationId": "list_rules_rules_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RuleOut"
+                  },
+                  "title": "Response List Rules Rules Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/webhook": {
       "post": {
         "summary": "Webhook",
@@ -1100,6 +1151,45 @@
         ],
         "title": "ReviewPage"
       },
+      "RuleOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "file_type": {
+            "type": "string",
+            "enum": [
+              "any",
+              "workflow",
+              "terraform",
+              "dockerfile",
+              "python"
+            ],
+            "title": "File Type"
+          },
+          "on_by_default": {
+            "type": "boolean",
+            "title": "On By Default"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "severity",
+          "file_type",
+          "on_by_default"
+        ],
+        "title": "RuleOut"
+      },
       "SettingsBody": {
         "properties": {
           "enabled": {
@@ -1118,6 +1208,17 @@
           "settings"
         ],
         "title": "SettingsBody"
+      },
+      "Severity": {
+        "type": "string",
+        "enum": [
+          "critical",
+          "high",
+          "medium",
+          "low",
+          "info"
+        ],
+        "title": "Severity"
       },
       "TokenOut": {
         "properties": {
