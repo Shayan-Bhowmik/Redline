@@ -67,6 +67,7 @@ def post_review(
     unplaced: list[Finding],
     commented: int = 0,
     fixed: Sequence[tuple[str, str]] = (),
+    hidden: int = 0,
 ) -> None:
     """Post one COMMENT review on the head commit, with only new inline comments.
 
@@ -93,6 +94,7 @@ def post_review(
                     result.config,
                     commented=commented,
                     fixed=fixed,
+                    hidden=hidden,
                 ),
                 "comments": [comment_payload(f) for f in inline],
             },
@@ -120,6 +122,7 @@ def post_review(
         rejected=True,
         commented=commented,
         fixed=fixed,
+        hidden=hidden,
     )
     app.post(path, token, {**review, "body": body})
 

@@ -14,7 +14,7 @@ from redline.events import bot_login
 from redline.github_app import GitHubApp, make_http
 from redline.jobs import claim_job, fail_job, finish_job, recover_stuck_jobs
 from redline.pr_files import fetch_contents, fetch_pr_files
-from redline.review import analyze_pull_request
+from redline.review import MAX_FINDINGS, analyze_pull_request, select_files
 from redline.threads import fixed_threads, resolve_threads, review_threads, split
 
 logger = logging.getLogger("redline.worker")
@@ -50,7 +50,12 @@ def review(payload: dict[str, Any]) -> None:
         )
         return
     files = fetch_pr_files(app, installation, repo, payload["pr_number"])
-    contents = fetch_contents(app, installation, repo, payload["head_sha"], files)
+    # Jobs queued before base_sha existed read the default branch.
+    config = fetch_config(app, installation, repo, payload.get("base_sha"))
+    if config.problems:
+        logger.warning("invalid %s, using defaults: %s", config.source, "; ".join(config.problems))
+    analyzed, _ = select_files(files, config)  # no full texts for skipped files
+    contents = fetch_contents(app, installation, repo, payload["head_sha"], analyzed)
     without_patch = sum(1 for f in files if f.patch is None)
     logger.info(
         "review fetched %d files (%d without patch, %d full texts) repo=%s pr=%d sha=%s",
@@ -61,15 +66,12 @@ def review(payload: dict[str, Any]) -> None:
         payload["pr_number"],
         payload["head_sha"],
     )
-    # Jobs queued before base_sha existed read the default branch.
-    config = fetch_config(app, installation, repo, payload.get("base_sha"))
-    if config.problems:
-        logger.warning("invalid %s, using defaults: %s", config.source, "; ".join(config.problems))
     result = analyze_pull_request(files, contents, config)
-    inline, unplaced = place_comments(result.findings, result.diffs)
+    shown = result.findings[:MAX_FINDINGS]  # most severe first
+    inline, unplaced = place_comments(shown, result.diffs)
     threads = review_threads(app, payload, bot)
     new, commented = split(inline, threads)
-    fixed = fixed_threads(result.findings, threads)
+    fixed = fixed_threads(result.findings, threads)  # all findings: a hidden one is not fixed
     logger.info(
         "review found %d findings (%d new inline, %d already commented, %d for the summary, "
         "%d fixed, %d skipped files) config=%s preset=%s min_severity=%s",
@@ -91,6 +93,7 @@ def review(payload: dict[str, Any]) -> None:
         unplaced,
         commented=len(commented),
         fixed=[(t.rule_id, t.path) for t in fixed],
+        hidden=len(result.findings) - len(shown),
     )
     resolve_threads(app, payload, fixed)
     logger.info(

@@ -247,3 +247,29 @@ def test_startup_survives_cleanup_failure(
     with TestClient(app) as started:  # no tables: cleanup fails, app still starts
         assert started.get("/webhook").status_code == 405
     assert "delivery cleanup failed" in caplog.text
+
+
+def add_review_jobs(factory: sessionmaker[Session], repo: str, count: int, age: timedelta) -> None:
+    created = datetime.now(UTC) - age
+    with session_scope(factory) as session:
+        for _ in range(count):
+            session.add(
+                Job(kind="review", payload={"repo": repo}, run_after=created, created_at=created)
+            )
+
+
+def test_daily_review_cap_per_repository(
+    migrated_factory: sessionmaker[Session], caplog: pytest.LogCaptureFixture
+) -> None:
+    from redline.jobs import MAX_REVIEWS_PER_DAY
+
+    caplog.set_level(logging.INFO, logger="redline.webhook")
+    repo = str(REVIEW_FIELDS["repo"])
+    add_review_jobs(migrated_factory, repo, 10, timedelta(hours=25))  # yesterday: not counted
+    add_review_jobs(migrated_factory, "someone/else", 40, timedelta(hours=1))  # other repo
+    add_review_jobs(migrated_factory, repo, MAX_REVIEWS_PER_DAY - 1, timedelta(hours=23))
+    assert post(BODY, sign(BODY), delivery="d-last") == 202  # the 30th review of the day
+    assert post(BODY, sign(BODY), delivery="d-over") == 200  # the 31st is not queued
+    assert len(jobs(migrated_factory)) == 10 + 40 + MAX_REVIEWS_PER_DAY
+    assert f"delivery=d-over reason=daily review cap (30) reached repo={repo}" in caplog.text
+    assert stored(migrated_factory) == 2  # recorded, so a replay is still caught

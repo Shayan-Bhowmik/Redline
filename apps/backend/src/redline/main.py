@@ -4,6 +4,7 @@ import os
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, Request, Response
@@ -13,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from redline.db import session_factory
 from redline.deliveries import delete_old_deliveries, record_delivery
 from redline.events import bot_login, review_job, skip_reason
+from redline.jobs import MAX_REVIEWS_PER_DAY, reviews_today
 from redline.signature import is_valid_signature
 from redline.worker import run_forever
 
@@ -87,6 +89,14 @@ async def webhook(
         if job:
             job["delivery_id"] = x_github_delivery  # failures are logged with it
         reason = None if job else "pull request payload lacks review fields"
+    if (
+        job
+        and await run_in_threadpool(reviews_today, factory, job["repo"], datetime.now(UTC))
+        >= MAX_REVIEWS_PER_DAY
+    ):
+        # shortcut: two deliveries at the same moment can both pass the check (one review over).
+        reason = f"daily review cap ({MAX_REVIEWS_PER_DAY}) reached repo={job['repo']}"
+        job = None
 
     # One transaction: a replayed delivery can never add a second job.
     recorded = await run_in_threadpool(
