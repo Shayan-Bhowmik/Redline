@@ -48,6 +48,14 @@ Each posted review is saved with all its findings (messages are redacted by the 
 
 At startup, reviews older than `REVIEW_RETENTION_DAYS` (server setting, default **90** days, at least 1) are deleted together with their findings, to stay inside the free database's 500 MB. Daily usage counters are kept: one small row per installation per day.
 
+## Review history and reruns (P4-05)
+
+- `GET /repos/{id}/reviews?limit=20&cursor=…&pr=…&status=posted|pending|failed`: newest first, `limit` 1 to 100. The cursor is the last row's time and ID, so reviews stored while someone pages never repeat or skip a row. `next_cursor` is null on the last page.
+- `GET /reviews/{id}`: the review and its findings.
+- `POST /reviews/{id}/rerun` (repository admins, repository switched on, counts toward the daily cap of 20 per repository): reviews the same commit again. The new record (the next `run` number, `pending`) and its job are created in one transaction, and it answers 202 with that record. The worker posts the review and marks the record `posted`, or `failed` if it cannot (all retries used, or the repository was switched off meanwhile). A rerun skips the one-review-per-commit check on purpose.
+
+All of them answer 404 for repositories the signed-in user cannot see.
+
 ## Dashboard settings (P4-04)
 
 Settings saved in the dashboard (`PUT /repos/{id}/settings`) use the same keys and validation as the file (`redline.config.validate`); invalid settings are refused with every problem listed (422), and the body is limited to 64 KB. Only GitHub admins of the repository can change them; anyone who can see the repository can read them.
