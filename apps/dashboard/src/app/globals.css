@@ -1,0 +1,198 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * Redline design tokens (docs/design-direction.md, sections 4-7).
+ * Layer 1: raw `--rl-*` values. Change one here and every component that uses it follows.
+ * Layer 2: shadcn semantic names point at layer 1.
+ * Layer 3: `@theme inline` exposes both to Tailwind utilities (bg-surface, text-muted-foreground, rounded-card ...).
+ * The product is dark only, so there is one scheme and no `.dark` override.
+ */
+:root {
+  /* Color */
+  --rl-bg: #000000;
+  --rl-surface: #0d0d0d;
+  --rl-surface-2: #141414;
+  --rl-line: rgb(255 255 255 / 0.08);
+  --rl-text: #ffffff;
+  --rl-text-muted: rgb(255 255 255 / 0.65); /* 8.2-8.6:1 on bg and surfaces */
+  --rl-text-faint: rgb(255 255 255 / 0.5); /* 5.3:1, smallest allowed text contrast */
+  --rl-accent: #ff3b4e; /* 5.3-6.0:1 */
+  --rl-sev-critical: #ff6b81;
+  --rl-sev-high: #ff9f43;
+  --rl-sev-medium: #f2cc4b;
+  --rl-sev-low: #a7b4c8;
+  --rl-ok: #4ade80;
+  --rl-glow-a: #a3a3a3;
+  --rl-glow-b: #737373;
+
+  /* Shape */
+  --rl-radius-btn: 10px;
+  --rl-radius-tile: 22px;
+  --rl-radius-pill: 26px;
+  --rl-radius-card: 30px;
+  --rl-shadow-card: 16px 24px 20px 8px rgb(0 0 0 / 0.4);
+  --rl-blur-glass: 68px;
+
+  /* Motion */
+  --rl-ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* shadcn semantic names */
+  --radius: var(--rl-radius-btn);
+  --background: var(--rl-bg);
+  --foreground: var(--rl-text);
+  --card: var(--rl-surface);
+  --card-foreground: var(--rl-text);
+  --popover: var(--rl-surface-2);
+  --popover-foreground: var(--rl-text);
+  --primary: var(--rl-text);
+  --primary-foreground: var(--rl-bg);
+  --secondary: var(--rl-surface-2);
+  --secondary-foreground: var(--rl-text);
+  --muted: var(--rl-surface-2);
+  --muted-foreground: var(--rl-text-muted);
+  --accent: var(--rl-surface-2);
+  --accent-foreground: var(--rl-text);
+  --destructive: var(--rl-sev-critical);
+  --border: var(--rl-line);
+  --input: var(--rl-line);
+  --ring: var(--rl-accent);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-surface: var(--rl-surface);
+  --color-surface-2: var(--rl-surface-2);
+  --color-faint: var(--rl-text-faint);
+  --color-brand: var(--rl-accent);
+  --color-sev-critical: var(--rl-sev-critical);
+  --color-sev-high: var(--rl-sev-high);
+  --color-sev-medium: var(--rl-sev-medium);
+  --color-sev-low: var(--rl-sev-low);
+  --color-ok: var(--rl-ok);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-btn: var(--rl-radius-btn);
+  --radius-tile: var(--rl-radius-tile);
+  --radius-pill: var(--rl-radius-pill);
+  --radius-card: var(--rl-radius-card);
+  --shadow-card: var(--rl-shadow-card);
+  --ease-out-rl: var(--rl-ease-out);
+
+  --font-display: var(--font-satoshi), system-ui, sans-serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  /* Type scale (section 5): size / line height / tracking */
+  --text-hero: 74px;
+  --text-hero--line-height: 74px;
+  --text-hero--letter-spacing: -0.5px;
+  --text-section: 64px;
+  --text-section--line-height: 64px;
+  --text-section--letter-spacing: -0.5px;
+  --text-page: 44px;
+  --text-page--line-height: 48px;
+  --text-page--letter-spacing: -0.4px;
+  --text-card-title: 34px;
+  --text-card-title--line-height: 40.8px;
+  --text-card-title--letter-spacing: -0.34px;
+  --text-body: 15px;
+  --text-body--line-height: 22.5px;
+  --text-body--letter-spacing: -0.3px;
+  --text-button: 18px;
+  --text-button--line-height: 28.8px;
+  --text-code: 13px;
+  --text-code--line-height: 22px;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background font-sans text-body text-foreground antialiased;
+  }
+  /* Visible 2 px accent ring with 2 px offset on every focusable control (section 10). */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Section and page titles that fade toward the bottom. */
+  .title-fade {
+    background: linear-gradient(180deg, var(--rl-text) 30%, rgb(255 255 255 / 0.28));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  /* Button edge glow: two soft radial grays on a 1 px ring around a black face. */
+  .glow-edge {
+    --glow-strength: 0.7;
+    position: relative;
+    isolation: isolate;
+  }
+  .glow-edge::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -2;
+    border-radius: calc(var(--rl-radius-btn) + 1px);
+    background:
+      radial-gradient(40% 60% at 18% 0%, var(--rl-glow-a), transparent 70%),
+      radial-gradient(40% 60% at 85% 100%, var(--rl-glow-b), transparent 70%),
+      rgb(255 255 255 / 0.1);
+    opacity: var(--glow-strength);
+    transition: opacity 200ms var(--rl-ease-out);
+  }
+  .glow-edge::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: var(--rl-radius-btn);
+    background: var(--rl-bg);
+  }
+  /* Frosted glass surface for the badge, pills and drawers. */
+  .glass {
+    background: rgb(10 10 10 / 0.4);
+    backdrop-filter: blur(var(--rl-blur-glass));
+    border: 1px solid var(--rl-line);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
