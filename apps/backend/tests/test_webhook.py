@@ -116,7 +116,7 @@ def test_accepted_delivery_enqueues_review_without_running_it(
         "review",
         "pending",
         0,
-        REVIEW_FIELDS,
+        {**REVIEW_FIELDS, "delivery_id": DELIVERY},
     )
     assert ran == []  # the webhook only enqueues; the worker does the work
 

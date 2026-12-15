@@ -17,7 +17,13 @@ from redline.models import Job
 from redline.worker import HANDLERS, run_forever, run_once
 
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
-PAYLOAD = {"installation_id": 42, "repo": "o/r", "pr_number": 7, "head_sha": "abc"}
+PAYLOAD = {
+    "installation_id": 42,
+    "repo": "o/r",
+    "pr_number": 7,
+    "head_sha": "abc",
+    "delivery_id": "d-9",
+}
 
 
 class FakeClock:
@@ -136,7 +142,8 @@ def test_failing_job_retried_with_backoff_then_dead(
     assert run_once(migrated_factory, clock) is True  # attempt 5 of 5
     job = load(migrated_factory, job_id)
     assert (job.status, job.attempts, job.locked_at) == ("dead", MAX_ATTEMPTS, None)
-    assert f"job {job_id} review dead after 5 attempts" in caplog.text
+    assert f"job {job_id} review dead after 5 attempts delivery=d-9" in caplog.text
+    assert "RuntimeError delivery=d-9" in caplog.text  # each failed attempt too
     clock.now += timedelta(days=1)
     assert run_once(migrated_factory, clock) is False  # dead jobs are kept, never retried
 

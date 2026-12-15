@@ -72,6 +72,12 @@ class GitHubApp:
         response.raise_for_status()
         return response.json()
 
+    def post(self, path: str, bearer: str, body: dict[str, Any]) -> Any:
+        """POST a JSON body; an error status raises httpx.HTTPStatusError."""
+        response = self._http.post(path, json=body, headers={"Authorization": f"Bearer {bearer}"})
+        response.raise_for_status()
+        return response.json()
+
     def get_all(self, path: str, bearer: str, key: str | None = None) -> list[Any]:
         """GET every page of a list endpoint. `key` picks the list out of wrapped responses."""
         items: list[Any] = []

@@ -1,15 +1,20 @@
-"""Findings become review comments on the intended line: replayed from GitHub API fixtures."""
+"""Findings become one posted review: comments on the intended line, the rest in the summary.
+
+Replayed from GitHub API fixtures through respx; nothing reaches GitHub.
+"""
 
 import base64
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 import respx
 
 from redline.analysis import Finding
-from redline.comments import ReviewComment, place_comments
+from redline.comments import comment_payload, place_comments, post_review
 from redline.config import load_config
 from redline.diff import parse_patch
 from redline.github_app import API_URL, GitHubApp
@@ -34,8 +39,7 @@ def contents_response(text: str) -> dict[str, Any]:
     }
 
 
-def replay(github: tuple[GitHubApp, respx.MockRouter]) -> list[ReviewComment]:
-    app, router = github
+def mock_pull_request(router: respx.MockRouter) -> None:
     router.get(f"{API_URL}/repos/{REPO}/pulls/9/files").mock(
         return_value=httpx.Response(200, json=FIXTURE["files"])
     )
@@ -43,6 +47,11 @@ def replay(github: tuple[GitHubApp, respx.MockRouter]) -> list[ReviewComment]:
         router.get(f"{API_URL}/repos/{REPO}/contents/{path}").mock(
             return_value=httpx.Response(200, json=contents_response(text))
         )
+
+
+def replay(github: tuple[GitHubApp, respx.MockRouter]) -> list[Finding]:
+    app, router = github
+    mock_pull_request(router)
     files = fetch_pr_files(app, 42, REPO, 9)
     result = analyze_pull_request(
         files, fetch_contents(app, 42, REPO, "head", files), load_config("preset: strict\n")
@@ -56,7 +65,7 @@ def test_every_comment_lands_on_the_intended_line(
     github: tuple[GitHubApp, respx.MockRouter],
 ) -> None:
     comments = replay(github)
-    placed = {(c.path, c.line, c.body.split("**")[1]) for c in comments}
+    placed = {(c.path, c.line, c.rule_id) for c in comments}
     assert placed == {
         ("infra/main.tf", 8, "TF001"),  # new file
         # Two lines deleted above: new-file line 26, not the old file's 28.
@@ -72,7 +81,7 @@ def test_every_comment_lands_on_the_intended_line(
     }
     for comment in comments:  # checked against the file text, independent of the diff parser
         assert intended[comment.path] in CONTENTS[comment.path].splitlines()[comment.line - 1]
-        assert comment.payload()["side"] == "RIGHT"
+        assert comment_payload(comment)["side"] == "RIGHT"
 
 
 def test_problem_on_an_unchanged_line_gets_no_comment(
@@ -104,9 +113,97 @@ def test_lines_the_diff_cannot_anchor_go_to_the_summary() -> None:
 
 def test_payload_is_what_the_reviews_api_takes() -> None:
     (comment,), _ = place_comments([finding("a.py", 3, "Use `ast.literal_eval`.")], DIFFS)
-    assert comment.payload() == {
+    assert comment_payload(comment) == {
         "path": "a.py",
         "line": 3,
         "side": "RIGHT",
         "body": "**PY001** (high): `eval` runs code.\n\nUse `ast.literal_eval`.",
     }
+
+
+REVIEWS = f"{API_URL}/repos/{REPO}/pulls/9/reviews"
+JOB = {"installation_id": 42, "repo": REPO, "pr_number": 9, "head_sha": "abc", "delivery_id": "d-7"}
+
+
+def sent(route: respx.Route, call: int = 0) -> dict[str, Any]:
+    return dict(json.loads(route.calls[call].request.content))
+
+
+def test_valid_and_invalid_positions_post_one_review(
+    github: tuple[GitHubApp, respx.MockRouter],
+) -> None:
+    app, router = github
+    route = router.post(REVIEWS).mock(return_value=httpx.Response(200, json={"id": 1}))
+    inline, unplaced = place_comments([finding("a.py", 3), finding("a.py", 9)], DIFFS)
+    post_review(app, JOB, inline, unplaced)
+    assert route.call_count == 1
+    review = sent(route)
+    assert (review["commit_id"], review["event"]) == ("abc", "COMMENT")
+    assert [(c["path"], c["line"]) for c in review["comments"]] == [("a.py", 3)]
+    assert "1 as inline comments, 1 listed below" in review["body"]
+    assert "`a.py:9`" in review["body"]  # the finding the diff could not anchor
+
+
+def test_rejected_positions_move_to_the_summary_and_are_logged(
+    github: tuple[GitHubApp, respx.MockRouter], caplog: pytest.LogCaptureFixture
+) -> None:
+    app, router = github
+    rejected = {"message": "Unprocessable Entity", "errors": ["Line could not be resolved"]}
+    route = router.post(REVIEWS).mock(
+        side_effect=[httpx.Response(422, json=rejected), httpx.Response(200, json={"id": 2})]
+    )
+    post_review(app, JOB, [finding("a.py", 3)], [finding("a.py", 9)])
+    assert route.call_count == 2
+    retry = sent(route, 1)
+    assert "comments" not in retry and retry["event"] == "COMMENT"
+    assert "`a.py:3`" in retry["body"] and "`a.py:9`" in retry["body"]
+    assert "could not place the inline comments" in retry["body"]
+    assert "Line could not be resolved" in caplog.text
+    assert "delivery=d-7" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("status", "inline"), [(500, [finding("a.py", 3)]), (403, [finding("a.py", 3)]), (422, [])]
+)
+def test_other_failures_raise_so_the_job_retries(
+    github: tuple[GitHubApp, respx.MockRouter], status: int, inline: list[Finding]
+) -> None:
+    app, router = github
+    route = router.post(REVIEWS).mock(return_value=httpx.Response(status, json={}))
+    with pytest.raises(httpx.HTTPStatusError):
+        post_review(app, JOB, inline, [finding("a.py", 9)])
+    assert route.call_count == 1  # no fallback: a summary-only review would fail the same way
+
+
+def test_no_findings_still_posts_a_review(github: tuple[GitHubApp, respx.MockRouter]) -> None:
+    app, router = github
+    route = router.post(REVIEWS).mock(return_value=httpx.Response(200, json={"id": 3}))
+    post_review(app, JOB, [], [])
+    assert sent(route)["body"].endswith("No issues found on the changed lines.")
+    assert sent(route)["comments"] == []
+
+
+def test_worker_posts_the_fixture_review_with_its_delivery_id(
+    github: tuple[GitHubApp, respx.MockRouter],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from redline import worker
+
+    app, router = github
+    monkeypatch.setattr(worker, "github", lambda: app)
+    mock_pull_request(router)
+    router.get(f"{API_URL}/repos/{REPO}/contents/.redline.yml").mock(
+        return_value=httpx.Response(200, json=contents_response("preset: strict\n"))
+    )
+    route = router.post(REVIEWS).mock(return_value=httpx.Response(200, json={"id": 4}))
+    caplog.set_level(logging.INFO, logger="redline.worker")
+    worker.review({**JOB, "base_sha": "base"})
+    lines = {(c["path"], c["line"]) for c in sent(route)["comments"]}
+    assert lines == {
+        ("infra/main.tf", 8),
+        (".github/workflows/ci.yml", 26),
+        ("Dockerfile", 1),
+        ("app/tools.py", 8),
+    }
+    assert "review posted delivery=d-7" in caplog.text
