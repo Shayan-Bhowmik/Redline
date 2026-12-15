@@ -47,7 +47,19 @@ Run the API locally: `uv run --env-file ../../.env uvicorn redline.main:app --ho
 
 ### Dashboard
 
-_Coming in P5-02._
+The Next.js app comes in P5-02. For now `apps/dashboard` holds the typed API client (P4-07):
+
+- `apps/dashboard/openapi.json`: the API's OpenAPI spec, written by `apps/backend/scripts/export_openapi.py`.
+- `apps/dashboard/src/lib/api/schema.d.ts`: types generated from it with `openapi-typescript`. Never edit it by hand.
+- `apps/dashboard/src/lib/api/client.ts`: `createApi(baseUrl, token)`, an `openapi-fetch` client typed by those paths.
+- `apps/dashboard/src/lib/api/contract.ts`: the fields the screens need from each response, checked by the type checker only.
+
+After changing an API route or response model, regenerate both files and type-check (the backend tests and CI fail while the spec is stale):
+
+```bash
+cd apps/backend && uv run python scripts/export_openapi.py
+cd ../dashboard && npm ci && npm run api:generate && npm run typecheck
+```
 
 ## License
 
