@@ -9,7 +9,7 @@ from collections import Counter
 from collections.abc import Sequence
 
 from redline.analysis import Finding
-from redline.config import CONFIG_PATH, ActiveConfig
+from redline.config import BOTH, CONFIG_PATH, DASHBOARD, ActiveConfig
 from redline.rules import Severity
 
 MAX_BYTES = 60_000
@@ -42,9 +42,14 @@ def render(
     parts = ["## Redline review", ""]
     if config.problems:
         problems = _bounded([f"- {p[:MAX_VALUE]}" for p in config.problems], 2_000, "problem(s)")
+        what = (
+            "The dashboard settings are"
+            if config.source == DASHBOARD
+            else f"{code(CONFIG_PATH)} is"
+        )
         parts += [
             "> [!WARNING]",
-            f"> {code(CONFIG_PATH)} is invalid, so the default settings were used:",
+            f"> {what} invalid, so the default settings were used:",
             *[f"> {problem}" for problem in problems],
             "",
         ]
@@ -123,11 +128,15 @@ def _bounded(items: list[str], budget: int, noun: str) -> list[str]:
 
 def _settings(config: ActiveConfig) -> list[str]:
     repo = config.config
-    source = "built-in defaults"
-    if config.source != "defaults":
-        source = f"{code(config.source)} on the base branch"
+    source = {
+        "defaults": "built-in defaults",
+        DASHBOARD: "dashboard settings",
+        CONFIG_PATH: f"{code(CONFIG_PATH)} on the base branch",
+        BOTH: f"{code(CONFIG_PATH)} on the base branch, over dashboard settings",
+    }[config.source]
     if config.problems:
-        source = "built-in defaults (the file was invalid)"
+        broken = "dashboard settings were" if config.source == DASHBOARD else "file was"
+        source = f"built-in defaults (the {broken} invalid)"
     lines = [
         "<details><summary>Settings used</summary>",
         "",

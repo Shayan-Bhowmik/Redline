@@ -48,6 +48,10 @@ Each posted review is saved with all its findings (messages are redacted by the 
 
 At startup, reviews older than `REVIEW_RETENTION_DAYS` (server setting, default **90** days, at least 1) are deleted together with their findings, to stay inside the free database's 500 MB. Daily usage counters are kept: one small row per installation per day.
 
-## Dashboard settings (Phase 4)
+## Dashboard settings (P4-04)
 
-Settings saved in the dashboard use the same schema and validation (`redline.config.validate`). When both exist, a key set in `.redline.yml` wins over the dashboard (owner decision 2026-12-14), so configuration in the repository stays reviewable in pull requests.
+Settings saved in the dashboard (`PUT /repos/{id}/settings`) use the same keys and validation as the file (`redline.config.validate`); invalid settings are refused with every problem listed (422), and the body is limited to 64 KB. Only GitHub admins of the repository can change them; anyone who can see the repository can read them.
+
+- **Merging:** the dashboard settings are the base, and every key set in `.redline.yml` wins over the dashboard's (owner decision 2026-12-14), so configuration in the repository stays reviewable in pull requests. The summary's **Settings used** says which applied: built-in defaults, dashboard settings, the file, or the file over dashboard settings.
+- **On/off (FR-20):** a repository switched off in the dashboard is not reviewed; the worker logs `review skipped: turned off in the dashboard`. Repositories are on by default.
+- **Takes effect** at the next review (the next push), with no restart.

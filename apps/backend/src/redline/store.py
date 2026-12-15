@@ -34,8 +34,8 @@ def save_review(
     counts = dict(Counter(f.severity.value for f in findings))
     try:
         with session_scope(factory) as session:
-            installation = _installation(session, job, now)
-            repository = _repository(session, job, installation.id)
+            installation = upsert_installation(session, job["installation_id"], job["account"], now)
+            repository = upsert_repository(session, job["repo_id"], job["repo"], installation.id)
             review = Review(
                 repository_id=repository.id,
                 pr_number=job["pr_number"],
@@ -68,30 +68,31 @@ def save_review(
     return True
 
 
-def _installation(session: Session, job: Mapping[str, Any], now: datetime) -> Installation:
+def upsert_installation(
+    session: Session, github_id: int, account_login: str, now: datetime
+) -> Installation:
     found = session.scalars(
-        select(Installation).where(Installation.github_installation_id == job["installation_id"])
+        select(Installation).where(Installation.github_installation_id == github_id)
     ).one_or_none()
     if found is None:
-        found = Installation(
-            github_installation_id=job["installation_id"],
-            account_login=job["account"],
-            created_at=now,
-        )
+        found = Installation(github_installation_id=github_id, created_at=now)
         session.add(found)
-        session.flush()
+    found.account_login = account_login
+    session.flush()
     return found
 
 
-def _repository(session: Session, job: Mapping[str, Any], installation_id: int) -> Repository:
+def upsert_repository(
+    session: Session, github_id: int, full_name: str, installation_id: int
+) -> Repository:
     found = session.scalars(
-        select(Repository).where(Repository.github_repo_id == job["repo_id"])
+        select(Repository).where(Repository.github_repo_id == github_id)
     ).one_or_none()
     if found is None:
-        found = Repository(github_repo_id=job["repo_id"])
+        found = Repository(github_repo_id=github_id)
         session.add(found)
     # The GitHub ID is stable; the name changes on rename and the installation on transfer.
-    found.full_name, found.installation_id = job["repo"], installation_id
+    found.full_name, found.installation_id = full_name, installation_id
     session.flush()
     return found
 
@@ -108,6 +109,17 @@ def _count_usage(session: Session, installation_id: int, day: date, counts: dict
     usage.review_count += 1
     # A new dict, so SQLAlchemy sees the JSON change.
     usage.findings_by_severity = dict(Counter(usage.findings_by_severity or {}) + Counter(counts))
+
+
+def saved_settings(
+    github_repo_id: int, factory: sessionmaker[Session] | None = None
+) -> tuple[bool, dict[str, Any]] | None:
+    """The dashboard's on/off switch and settings for a repository; None if never seen."""
+    with session_scope(factory) as session:
+        repo = session.scalars(
+            select(Repository).where(Repository.github_repo_id == github_repo_id)
+        ).one_or_none()
+        return None if repo is None else (repo.enabled, dict(repo.settings))
 
 
 def retention() -> timedelta:

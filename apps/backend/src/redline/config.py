@@ -1,8 +1,8 @@
 """Per-repository settings (FR-20 to FR-23).
 
 The settings come from `.redline.yml` in the repository root, read at the pull request's base
-commit, so a pull request cannot switch off the rules that would flag it. Phase 4 adds settings
-saved in the dashboard; `validate` is shared with it, and a key set in the file wins over the
+commit, so a pull request cannot switch off the rules that would flag it. Settings saved in the
+dashboard (P4-04) go through the same `validate`, and a key set in the file wins over the
 dashboard (owner decision 2026-12-14). Invalid settings fall back to the defaults as a whole,
 and the problems are kept for the review summary.
 """
@@ -24,6 +24,8 @@ from redline.rules import RULES, Severity
 logger = logging.getLogger("redline.config")
 
 CONFIG_PATH = ".redline.yml"
+DASHBOARD = "dashboard"
+BOTH = f"{CONFIG_PATH} and {DASHBOARD}"
 MAX_CONFIG_BYTES = 64_000
 PRESETS = {"relaxed": Severity.MEDIUM, "balanced": Severity.LOW, "strict": Severity.INFO}
 DEFAULT_PRESET = "balanced"
@@ -57,7 +59,7 @@ class ActiveConfig:
     """The settings a review used, where they came from, and why a file was rejected."""
 
     config: RepoConfig
-    source: str  # CONFIG_PATH, or "defaults" when there is no file
+    source: str  # CONFIG_PATH, DASHBOARD, BOTH, or "defaults" when neither has settings
     problems: tuple[str, ...] = ()  # non-empty: the file was invalid and defaults were used
 
 
@@ -129,10 +131,16 @@ def validate(data: object) -> tuple[RepoConfig | None, list[str]]:
     ), []
 
 
-def load_config(text: str | None) -> ActiveConfig:
-    """The active settings for a repository file's text (None: no file)."""
+def load_config(text: str | None, dashboard: Mapping[str, object] | None = None) -> ActiveConfig:
+    """The active settings for a repository file's text (None: no file) and the settings saved
+    in the dashboard. A key set in the file wins over the dashboard's."""
     if text is None:
-        return ActiveConfig(RepoConfig(), "defaults")
+        if not dashboard:
+            return ActiveConfig(RepoConfig(), "defaults")
+        saved, problems = validate(dict(dashboard))  # checked on save; checked again here
+        if saved is not None:
+            return ActiveConfig(saved, DASHBOARD)
+        return ActiveConfig(RepoConfig(), DASHBOARD, tuple(problems))
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError as exc:
@@ -143,28 +151,34 @@ def load_config(text: str | None) -> ActiveConfig:
     except RecursionError:
         problems = ["the file is nested too deeply"]
     else:
-        config, problems = validate(data)
+        data = {} if data is None else data  # an empty file
+        merged = {**dashboard, **data} if dashboard and isinstance(data, dict) else data
+        config, problems = validate(merged)
         if config is not None:
-            return ActiveConfig(config, CONFIG_PATH)
+            return ActiveConfig(config, BOTH if dashboard else CONFIG_PATH)
     return ActiveConfig(RepoConfig(), CONFIG_PATH, tuple(problems))
 
 
 def fetch_config(
-    app: GitHubApp, installation_id: int, repo_full_name: str, ref: str | None
+    app: GitHubApp,
+    installation_id: int,
+    repo_full_name: str,
+    ref: str | None,
+    dashboard: Mapping[str, object] | None = None,
 ) -> ActiveConfig:
-    """The settings in the repository at `ref` (None: the default branch); defaults when there
-    is no file."""
+    """The settings in the repository at `ref` (None: the default branch) over the dashboard's;
+    defaults when neither has any."""
     token = app.installation_token(installation_id)
     params = {"ref": ref} if ref else None
     try:
         data = app.get(f"/repos/{repo_full_name}/contents/{quote(CONFIG_PATH)}", token, params)
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 404:
-            return load_config(None)
+            return load_config(None, dashboard)
         raise  # anything else: the job is retried
     if isinstance(data, dict) and data.get("size", 0) > MAX_CONFIG_BYTES:
         return ActiveConfig(RepoConfig(), CONFIG_PATH, ("the file is larger than 64 KB",))
     text = decode_file(data)
     if text is None:
         return ActiveConfig(RepoConfig(), CONFIG_PATH, ("the file is not a readable text file",))
-    return load_config(text)
+    return load_config(text, dashboard)

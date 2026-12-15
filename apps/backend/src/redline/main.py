@@ -11,7 +11,7 @@ from fastapi import Depends, FastAPI, Header, Request, Response
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 
-from redline import auth
+from redline import api, auth
 from redline.db import session_factory
 from redline.deliveries import delete_old_deliveries, record_delivery
 from redline.events import bot_login, review_job, skip_reason
@@ -52,6 +52,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Redline", lifespan=lifespan)
 app.include_router(auth.router)
+app.include_router(api.router)
 
 SessionFactory = Annotated[sessionmaker[Session], Depends(session_factory)]
 

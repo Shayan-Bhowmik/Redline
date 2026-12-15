@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from redline.access import Access, fetch_access, sync_access
 from redline.db import session_factory, session_scope
 from redline.github_app import make_http
 from redline.models import LoginCode, User
@@ -108,7 +109,7 @@ def callback(request: Request, factory: SessionFactory) -> RedirectResponse:
         raise HTTPException(400, "invalid sign-in state; start again")
     if not code:
         raise HTTPException(400, "GitHub did not complete the sign-in")
-    profile = _github_user(code, verifier)
+    profile, access = _github_user(code, verifier)
     now = _now()
     login_code = secrets.token_urlsafe(32)
     with session_scope(factory) as session:
@@ -118,6 +119,7 @@ def callback(request: Request, factory: SessionFactory) -> RedirectResponse:
             session.add(user)
         user.login, user.avatar_url = profile["login"], profile.get("avatar_url")
         session.flush()
+        sync_access(session, user.id, access, now)
         session.execute(delete(LoginCode).where(LoginCode.expires_at < now))  # unused leftovers
         session.add(
             LoginCode(code_hash=_hash(login_code), user_id=user.id, expires_at=now + CODE_LIFETIME)
@@ -131,8 +133,9 @@ def callback(request: Request, factory: SessionFactory) -> RedirectResponse:
     return response
 
 
-def _github_user(code: str, verifier: str) -> dict[str, Any]:
-    """GitHub's user for an authorization code. The user token is used once and not kept."""
+def _github_user(code: str, verifier: str) -> tuple[dict[str, Any], Access]:
+    """GitHub's user for an authorization code, with the installations and repositories they
+    can access. The user token is used for these reads only and never kept."""
     try:
         exchanged = httpx.post(
             EXCHANGE_URL,
@@ -156,10 +159,11 @@ def _github_user(code: str, verifier: str) -> dict[str, Any]:
             response = http.get("/user", headers={"Authorization": f"Bearer {user_token}"})
             response.raise_for_status()
             profile: dict[str, Any] = response.json()
+            access = fetch_access(http, user_token)
     except httpx.HTTPError as exc:
         logger.warning("sign-in failed talking to GitHub: %s", type(exc).__name__)
         raise HTTPException(502, "could not reach GitHub; try again") from exc
-    return profile
+    return profile, access
 
 
 class CodeIn(BaseModel):

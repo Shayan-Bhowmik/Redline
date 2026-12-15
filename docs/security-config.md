@@ -58,6 +58,10 @@ No organization or account permissions. "Request user authorization (OAuth) duri
 
 Not secret, but kept in `.env` with the rest: `GITHUB_APP_CLIENT_ID` (the app's **Client ID**, starting with `Iv`, not the numeric App ID: the app JWT accepts either, but GitHub's sign-in page answers 404 to the App ID; used as JWT `iss` and as the sign-in client ID), `API_PUBLIC_URL` and `DASHBOARD_URL` (sign-in redirects; the dashboard target is fixed by configuration, so the callback cannot be turned into an open redirect).
 
+## Tenant isolation (P4-04)
+
+At every sign-in the API asks GitHub, with the user's token, which installations of the app the user can access (`GET /user/installations`) and which repositories in each (`GET /user/installations/{id}/repositories`), and replaces that user's `user_installations` and `user_repositories` rows, so lost access disappears at the next sign-in. Every dashboard query joins through those rows: another user's repository answers 404. Changing settings needs GitHub `admin` permission on the repository (owner decision 2026-12-15), otherwise 403.
+
 ## Dashboard sign-in (P4-03)
 
 See [ADR-004](adr/ADR-004-dashboard-sign-in.md). The GitHub App's user authorization with state (CSRF) and PKCE S256; the flow cookie is HttpOnly, SameSite=Lax, path `/auth/github`, 10 minutes. The dashboard gets a single-use 60-second code (stored only as SHA-256) and swaps it for a 1-hour HS256 token kept in memory. The GitHub user token is used once to read the profile and never stored. The callback is set in the app's settings as "Redirect URI" (`http://127.0.0.1:8000/auth/github/callback` for development); wildcard matching, "Request user authorization (OAuth) during installation" and device flow stay off.

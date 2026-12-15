@@ -16,7 +16,7 @@ from redline.github_app import GitHubApp, make_http
 from redline.jobs import claim_job, fail_job, finish_job, recover_stuck_jobs
 from redline.pr_files import fetch_contents, fetch_pr_files
 from redline.review import MAX_FINDINGS, analyze_pull_request, select_files
-from redline.store import save_review
+from redline.store import save_review, saved_settings
 from redline.threads import fixed_threads, resolve_threads, review_threads, split
 
 logger = logging.getLogger("redline.worker")
@@ -42,6 +42,15 @@ def own_bot() -> str:
 def review(payload: dict[str, Any]) -> None:
     start = time.perf_counter()
     app, installation, repo, bot = github(), payload["installation_id"], payload["repo"], own_bot()
+    enabled, dashboard = saved_settings(payload["repo_id"]) or (True, None)
+    if not enabled:  # FR-20: switched off in the dashboard
+        logger.info(
+            "review skipped: turned off in the dashboard delivery=%s repo=%s pr=%d",
+            payload.get("delivery_id"),
+            repo,
+            payload["pr_number"],
+        )
+        return
     # Also makes a retry safe when GitHub took the review but the answer was lost.
     if already_reviewed(app, payload, bot):
         logger.info(
@@ -54,7 +63,7 @@ def review(payload: dict[str, Any]) -> None:
         return
     files = fetch_pr_files(app, installation, repo, payload["pr_number"])
     # Jobs queued before base_sha existed read the default branch.
-    config = fetch_config(app, installation, repo, payload.get("base_sha"))
+    config = fetch_config(app, installation, repo, payload.get("base_sha"), dashboard)
     if config.problems:
         logger.warning("invalid %s, using defaults: %s", config.source, "; ".join(config.problems))
     analyzed, _ = select_files(files, config)  # no full texts for skipped files

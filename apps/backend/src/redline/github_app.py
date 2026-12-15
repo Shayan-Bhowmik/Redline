@@ -90,20 +90,23 @@ class GitHubApp:
         return body["data"]
 
     def get_all(self, path: str, bearer: str, key: str | None = None) -> list[Any]:
-        """GET every page of a list endpoint. `key` picks the list out of wrapped responses."""
-        items: list[Any] = []
-        url: str | None = path
-        params: dict[str, int] | None = {"per_page": 100}
-        while url:
-            response = self._http.get(
-                url, params=params, headers={"Authorization": f"Bearer {bearer}"}
-            )
-            response.raise_for_status()
-            body = response.json()
-            items.extend(body[key] if key else body)
-            url = response.links.get("next", {}).get("url")
-            params = None  # the "next" URL already carries the query string
-        return items
+        return get_all(self._http, path, bearer, key)
+
+
+def get_all(http: httpx.Client, path: str, bearer: str, key: str | None = None) -> list[Any]:
+    """GET every page of a list endpoint. `key` picks the list out of wrapped responses. Also
+    used with a signed-in user's token, which is not the app's."""
+    items: list[Any] = []
+    url: str | None = path
+    params: dict[str, int] | None = {"per_page": 100}
+    while url:
+        response = http.get(url, params=params, headers={"Authorization": f"Bearer {bearer}"})
+        response.raise_for_status()
+        body = response.json()
+        items.extend(body[key] if key else body)
+        url = response.links.get("next", {}).get("url")
+        params = None  # the "next" URL already carries the query string
+    return items
 
 
 def make_http() -> httpx.Client:
