@@ -32,6 +32,16 @@ required_tags: [Owner, Environment]   # turns on TF006 (info level)
 
 If the file is not valid YAML, is larger than 64 KB, or holds an unknown setting, preset, severity or rule ID, or a value of the wrong type, Redline ignores the **whole file** and reviews with the defaults (a half-applied file would be surprising). The review summary says so and lists the problems; messages name keys and positions but never quote the file's values. Every summary ends with a collapsed **Settings used** section: where the settings came from, the preset and minimum severity, and any rule changes, ignored paths and required tags.
 
+## Guardrails (FR-12, FR-17)
+
+These are built in, not settings; every skipped file is listed with its reason in the summary's **Skipped files** section.
+
+- **Lockfiles** (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `poetry.lock`, `uv.lock`, `Cargo.lock`, `go.sum`, `.terraform.lock.hcl` and similar), **generated files** (`node_modules/`, `vendor/`, `__generated__/`, `*.min.js`, `*.min.css`, `*.map`, protobuf output, `*.generated.*`) and **binary files** (images, archives, executables, fonts, media) are skipped. `dist/` and `build/` are still reviewed because they can hold real configuration.
+- A file with more than **2,000** changed lines is skipped as too large, and so is a file GitHub sends no diff for.
+- At most **10,000** changed lines are analyzed per review, in GitHub's file order; later files are skipped with "review size limit reached".
+- At most **50** findings are shown per review, most severe first; the summary counts the rest and still lists every rule triggered.
+- At most **30** reviews per repository per day (24 hours); later pushes that day are not reviewed (logged by the webhook).
+
 ## Dashboard settings (Phase 4)
 
 Settings saved in the dashboard use the same schema and validation (`redline.config.validate`). When both exist, a key set in `.redline.yml` wins over the dashboard (owner decision 2026-12-14), so configuration in the repository stays reviewable in pull requests.

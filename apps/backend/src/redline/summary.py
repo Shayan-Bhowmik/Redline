@@ -36,6 +36,7 @@ def render(
     rejected: bool = False,
     commented: int = 0,
     fixed: Sequence[tuple[str, str]] = (),
+    hidden: int = 0,
 ) -> str:
     """Markdown body of the review. `findings` is every finding; `listed` those not inline."""
     parts = ["## Redline review", ""]
@@ -56,6 +57,12 @@ def render(
             "",
             *_counts(findings),
         ]
+        if hidden:
+            parts += [
+                "",
+                f"Only the {len(findings) - hidden} most severe are shown; {hidden} more were "
+                "found. Fix these first, or raise the minimum severity in the settings.",
+            ]
     else:
         parts.append("No issues found on the changed lines.")
     if rejected:

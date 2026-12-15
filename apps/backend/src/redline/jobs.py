@@ -11,6 +11,19 @@ BACKOFF_BASE = timedelta(seconds=30)  # waits 30 s, 1 min, 2 min, 4 min between 
 # A running job not finished after this long belongs to a worker that died (crash, restart).
 LOCK_TIMEOUT = timedelta(minutes=10)
 ERROR_LIMIT = 2000
+MAX_REVIEWS_PER_DAY = 30  # per repository (FR-17); more deliveries that day are not reviewed
+
+
+def reviews_today(factory: sessionmaker[Session], repo: str, now: datetime) -> int:
+    """Review jobs queued for this repository in the 24 hours before `now`."""
+    since = now - timedelta(days=1)
+    with session_scope(factory) as session:
+        payloads = session.scalars(
+            select(Job.payload).where(Job.kind == "review", Job.created_at >= since)
+        )
+        # shortcut: filters the JSON payload in Python, fine for a private app's few dozen jobs a
+        # day; add an indexed repo column if many busy repositories install it.
+        return sum(1 for payload in payloads if payload.get("repo") == repo)
 
 
 def next_due_job(now: datetime) -> Select[int]:
