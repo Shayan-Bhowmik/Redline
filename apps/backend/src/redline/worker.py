@@ -7,7 +7,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from redline.comments import place_comments
+from redline.comments import place_comments, post_review
 from redline.config import fetch_config
 from redline.github_app import GitHubApp, make_http
 from redline.jobs import claim_job, fail_job, finish_job, recover_stuck_jobs
@@ -46,18 +46,25 @@ def review(payload: dict[str, Any]) -> None:
     if config.problems:
         logger.warning("invalid %s, using defaults: %s", config.source, "; ".join(config.problems))
     result = analyze_pull_request(files, contents, config)
-    comments, unplaced = place_comments(result.findings, result.diffs)
-    # Posting the review and its summary arrive in P3-02.
+    inline, unplaced = place_comments(result.findings, result.diffs)
     logger.info(
         "review found %d findings (%d inline, %d for the summary, %d ignored files) "
         "config=%s preset=%s min_severity=%s",
         len(result.findings),
-        len(comments),
+        len(inline),
         len(unplaced),
         len(result.ignored),
         config.source,
         config.config.preset,
         config.config.severity,
+    )
+    post_review(app, payload, inline, unplaced)
+    logger.info(
+        "review posted delivery=%s repo=%s pr=%d sha=%s",
+        payload.get("delivery_id"),
+        repo,
+        payload["pr_number"],
+        payload["head_sha"],
     )
 
 
@@ -81,15 +88,22 @@ def run_once(factory: sessionmaker[Session], now: Callable[[], datetime] = _now)
     except Exception as exc:
         retry_at = fail_job(factory, job, f"{type(exc).__name__}: {exc}", now())
         if retry_at is None:
-            logger.exception("job %d %s dead after %d attempts", job.id, job.kind, job.attempts)
+            logger.exception(
+                "job %d %s dead after %d attempts delivery=%s",
+                job.id,
+                job.kind,
+                job.attempts,
+                job.payload.get("delivery_id"),
+            )
         else:
             logger.warning(
-                "job %d %s failed attempt %d, retry at %s: %s",
+                "job %d %s failed attempt %d, retry at %s: %s delivery=%s",
                 job.id,
                 job.kind,
                 job.attempts,
                 retry_at.isoformat(),
                 type(exc).__name__,
+                job.payload.get("delivery_id"),
             )
         return True
     finish_job(factory, job.id)

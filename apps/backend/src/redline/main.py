@@ -84,6 +84,8 @@ async def webhook(
     job = None
     if not reason:
         job = review_job(payload)
+        if job:
+            job["delivery_id"] = x_github_delivery  # failures are logged with it
         reason = None if job else "pull request payload lacks review fields"
 
     # One transaction: a replayed delivery can never add a second job.

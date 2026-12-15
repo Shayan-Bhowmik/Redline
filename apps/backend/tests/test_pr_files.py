@@ -210,6 +210,9 @@ def test_review_job_fetches_files_and_contents(
     config = router.get(f"{CONTENTS}/.redline.yml", params={"ref": "base"}).mock(
         return_value=httpx.Response(404, json={"message": "Not Found"})
     )
+    router.post(f"{API_URL}/repos/{REPO}/pulls/7/reviews").mock(
+        return_value=httpx.Response(200, json={"id": 1})
+    )
     caplog.set_level(logging.INFO, logger="redline.worker")
     worker.review(
         {"installation_id": 42, "repo": REPO, "pr_number": 7, "head_sha": SHA, "base_sha": "base"}
