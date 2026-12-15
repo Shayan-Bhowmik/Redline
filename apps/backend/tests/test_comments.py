@@ -15,11 +15,11 @@ import respx
 
 from redline.analysis import Finding
 from redline.comments import comment_payload, place_comments, post_review
-from redline.config import load_config
+from redline.config import ActiveConfig, RepoConfig, load_config
 from redline.diff import parse_patch
 from redline.github_app import API_URL, GitHubApp
 from redline.pr_files import fetch_contents, fetch_pr_files
-from redline.review import analyze_pull_request
+from redline.review import ReviewResult, analyze_pull_request
 
 REPO = "Shayan-Bhowmik/redline-sandbox"
 FIXTURE = json.loads(
@@ -122,6 +122,12 @@ def test_payload_is_what_the_reviews_api_takes() -> None:
 
 
 REVIEWS = f"{API_URL}/repos/{REPO}/pulls/9/reviews"
+
+
+def result(*findings: Finding) -> ReviewResult:
+    return ReviewResult(list(findings), [], ActiveConfig(RepoConfig(), "defaults"), DIFFS)
+
+
 JOB = {"installation_id": 42, "repo": REPO, "pr_number": 9, "head_sha": "abc", "delivery_id": "d-7"}
 
 
@@ -135,7 +141,7 @@ def test_valid_and_invalid_positions_post_one_review(
     app, router = github
     route = router.post(REVIEWS).mock(return_value=httpx.Response(200, json={"id": 1}))
     inline, unplaced = place_comments([finding("a.py", 3), finding("a.py", 9)], DIFFS)
-    post_review(app, JOB, inline, unplaced)
+    post_review(app, JOB, result(*inline, *unplaced), inline, unplaced)
     assert route.call_count == 1
     review = sent(route)
     assert (review["commit_id"], review["event"]) == ("abc", "COMMENT")
@@ -152,7 +158,13 @@ def test_rejected_positions_move_to_the_summary_and_are_logged(
     route = router.post(REVIEWS).mock(
         side_effect=[httpx.Response(422, json=rejected), httpx.Response(200, json={"id": 2})]
     )
-    post_review(app, JOB, [finding("a.py", 3)], [finding("a.py", 9)])
+    post_review(
+        app,
+        JOB,
+        result(finding("a.py", 3), finding("a.py", 9)),
+        [finding("a.py", 3)],
+        [finding("a.py", 9)],
+    )
     assert route.call_count == 2
     retry = sent(route, 1)
     assert "comments" not in retry and retry["event"] == "COMMENT"
@@ -171,15 +183,15 @@ def test_other_failures_raise_so_the_job_retries(
     app, router = github
     route = router.post(REVIEWS).mock(return_value=httpx.Response(status, json={}))
     with pytest.raises(httpx.HTTPStatusError):
-        post_review(app, JOB, inline, [finding("a.py", 9)])
+        post_review(app, JOB, result(), inline, [finding("a.py", 9)])
     assert route.call_count == 1  # no fallback: a summary-only review would fail the same way
 
 
 def test_no_findings_still_posts_a_review(github: tuple[GitHubApp, respx.MockRouter]) -> None:
     app, router = github
     route = router.post(REVIEWS).mock(return_value=httpx.Response(200, json={"id": 3}))
-    post_review(app, JOB, [], [])
-    assert sent(route)["body"].endswith("No issues found on the changed lines.")
+    post_review(app, JOB, result(), [], [])
+    assert "No issues found on the changed lines." in sent(route)["body"]
     assert sent(route)["comments"] == []
 
 

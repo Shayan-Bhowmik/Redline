@@ -30,7 +30,7 @@ required_tags: [Owner, Environment]   # turns on TF006 (info level)
 
 ## Invalid files (FR-22)
 
-If the file is not valid YAML, is larger than 64 KB, or holds an unknown setting, preset, severity or rule ID, or a value of the wrong type, Redline ignores the **whole file** and reviews with the defaults (a half-applied file would be surprising). The review summary says so and lists the problems; messages name keys and positions but never quote the file's values.
+If the file is not valid YAML, is larger than 64 KB, or holds an unknown setting, preset, severity or rule ID, or a value of the wrong type, Redline ignores the **whole file** and reviews with the defaults (a half-applied file would be surprising). The review summary says so and lists the problems; messages name keys and positions but never quote the file's values. Every summary ends with a collapsed **Settings used** section: where the settings came from, the preset and minimum severity, and any rule changes, ignored paths and required tags.
 
 ## Dashboard settings (Phase 4)
 

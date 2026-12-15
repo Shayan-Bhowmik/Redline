@@ -14,6 +14,8 @@ import httpx
 from redline.analysis import Finding
 from redline.diff import FileDiff
 from redline.github_app import GitHubApp
+from redline.review import ReviewResult
+from redline.summary import render
 
 logger = logging.getLogger("redline.review")
 
@@ -43,29 +45,12 @@ def body(finding: Finding) -> str:
     return f"{text}\n\n{finding.suggestion}" if finding.suggestion else text
 
 
-def summary(inline: int, listed: list[Finding], rejected: bool = False) -> str:
-    """The review body. P3-03 adds counts by severity, rules, skipped files and settings."""
-    total = inline + len(listed)
-    if not total:
-        return "## Redline review\n\nNo issues found on the changed lines."
-    lines = [
-        "## Redline review",
-        "",
-        f"Found {total} issue(s) on the changed lines: {inline} as inline comments, "
-        f"{len(listed)} listed below.",
-    ]
-    if rejected:
-        lines += ["", "GitHub could not place the inline comments on this diff, so all are listed."]
-    if listed:
-        lines.append("")
-        lines += [
-            f"- **{f.rule_id}** ({f.severity}) `{f.path}:{f.line}`: {f.message}" for f in listed
-        ]
-    return "\n".join(lines)
-
-
 def post_review(
-    app: GitHubApp, job: Mapping[str, Any], inline: list[Finding], unplaced: list[Finding]
+    app: GitHubApp,
+    job: Mapping[str, Any],
+    result: ReviewResult,
+    inline: list[Finding],
+    unplaced: list[Finding],
 ) -> None:
     """Post one COMMENT review on the head commit.
 
@@ -81,7 +66,9 @@ def post_review(
             token,
             {
                 **review,
-                "body": summary(len(inline), unplaced),
+                "body": render(
+                    result.findings, len(inline), unplaced, result.skipped, result.config
+                ),
                 "comments": [comment_payload(f) for f in inline],
             },
         )
@@ -98,7 +85,9 @@ def post_review(
             job["repo"],
             job["pr_number"],
         )
-    app.post(path, token, {**review, "body": summary(0, inline + unplaced, rejected=True)})
+    listed = inline + unplaced
+    body = render(result.findings, 0, listed, result.skipped, result.config, rejected=True)
+    app.post(path, token, {**review, "body": body})
 
 
 def _reason(response: httpx.Response) -> str:

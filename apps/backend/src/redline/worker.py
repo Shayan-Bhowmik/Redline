@@ -48,17 +48,17 @@ def review(payload: dict[str, Any]) -> None:
     result = analyze_pull_request(files, contents, config)
     inline, unplaced = place_comments(result.findings, result.diffs)
     logger.info(
-        "review found %d findings (%d inline, %d for the summary, %d ignored files) "
+        "review found %d findings (%d inline, %d for the summary, %d skipped files) "
         "config=%s preset=%s min_severity=%s",
         len(result.findings),
         len(inline),
         len(unplaced),
-        len(result.ignored),
+        len(result.skipped),
         config.source,
         config.config.preset,
         config.config.severity,
     )
-    post_review(app, payload, inline, unplaced)
+    post_review(app, payload, result, inline, unplaced)
     logger.info(
         "review posted delivery=%s repo=%s pr=%d sha=%s",
         payload.get("delivery_id"),
