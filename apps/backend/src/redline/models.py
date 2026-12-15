@@ -177,3 +177,18 @@ class LoginCode(Base):
     code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class UserRepository(Base):
+    """Which repositories a user may see, and whether they may change Redline's settings there
+    (GitHub repository admins only). Refreshed from GitHub at every sign-in."""
+
+    __tablename__ = "user_repositories"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    repository_id: Mapped[int] = mapped_column(
+        ForeignKey("repositories.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    can_admin: Mapped[bool] = mapped_column(Boolean, default=False)

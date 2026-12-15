@@ -47,6 +47,9 @@ def github() -> Iterator[respx.MockRouter]:
         router.get(f"{API_URL}/user").respond(
             200, json={"id": 583231, "login": "octocat", "avatar_url": "https://a/1.png"}
         )
+        router.get(f"{API_URL}/user/installations").respond(
+            200, json={"total_count": 0, "installations": []}
+        )
         yield router
 
 

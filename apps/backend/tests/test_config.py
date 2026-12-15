@@ -227,3 +227,35 @@ def test_unreadable_file_falls_back_and_says_so(response: Any) -> None:
     config = fetch(FakeApp(response))
     assert config.config == RepoConfig()
     assert config.problems
+
+
+def test_dashboard_settings_used_when_there_is_no_file() -> None:
+    active = load_config(None, {"preset": "strict", "ignore": ["docs/"]})
+    assert (active.source, active.config.preset, active.config.ignore) == (
+        "dashboard",
+        "strict",
+        ("docs/",),
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "preset", "ignore"),
+    [
+        ("preset: relaxed\n", "relaxed", ("docs/",)),  # the file's key wins, others stay
+        ("ignore: []\n", "strict", ()),  # even an empty list in the file wins
+        ("", "strict", ("docs/",)),  # an empty file changes nothing
+    ],
+)
+def test_file_keys_win_over_the_dashboard(text: str, preset: str, ignore: tuple[str, ...]) -> None:
+    active = load_config(text, {"preset": "strict", "ignore": ["docs/"]})
+    assert (active.source, active.config.preset, active.config.ignore) == (
+        ".redline.yml and dashboard",
+        preset,
+        ignore,
+    )
+
+
+def test_invalid_dashboard_settings_fall_back_to_defaults() -> None:
+    active = load_config(None, {"preset": "paranoid"})
+    assert active.config == RepoConfig()
+    assert active.problems and active.source == "dashboard"
