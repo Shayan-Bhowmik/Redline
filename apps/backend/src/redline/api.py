@@ -11,8 +11,8 @@ from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
@@ -35,6 +35,9 @@ from redline.models import (
 router = APIRouter()
 SessionFactory = Annotated[sessionmaker[Session], Depends(session_factory)]
 SignedIn = Annotated[User, Depends(current_user)]
+# The ID columns are 32-bit integers: larger values would overflow in SQL (a 500), not miss.
+RepoId = Annotated[int, Path(ge=1, le=2**31 - 1)]
+ReviewId = Annotated[int, Path(ge=1, le=2**31 - 1)]
 
 
 class InstallationOut(BaseModel):
@@ -52,6 +55,7 @@ class RepositoryOut(BaseModel):
 
 
 class SettingsBody(BaseModel):
+    model_config = ConfigDict(strict=True)  # "yes" or 1 is not a boolean
     enabled: bool
     settings: dict[str, Any]  # same keys as .redline.yml, checked by config.validate
 
@@ -104,7 +108,7 @@ def _own(session: Session, user: User, repo_id: int) -> tuple[Repository, bool]:
 
 
 @router.get("/repos/{repo_id}/settings")
-def read_settings(repo_id: int, user: SignedIn, factory: SessionFactory) -> SettingsBody:
+def read_settings(repo_id: RepoId, user: SignedIn, factory: SessionFactory) -> SettingsBody:
     with session_scope(factory) as session:
         repo, _ = _own(session, user, repo_id)
         return SettingsBody(enabled=repo.enabled, settings=repo.settings)
@@ -112,7 +116,7 @@ def read_settings(repo_id: int, user: SignedIn, factory: SessionFactory) -> Sett
 
 @router.put("/repos/{repo_id}/settings")
 def update_settings(
-    repo_id: int, body: SettingsBody, user: SignedIn, factory: SessionFactory
+    repo_id: RepoId, body: SettingsBody, user: SignedIn, factory: SessionFactory
 ) -> SettingsBody:
     """Save the switch and settings; the next review uses them (a key in .redline.yml wins)."""
     if len(json.dumps(body.settings)) > MAX_CONFIG_BYTES:
@@ -193,7 +197,7 @@ def _position(cursor: str) -> tuple[datetime, int]:
 
 @router.get("/repos/{repo_id}/reviews")
 def list_reviews(
-    repo_id: int,
+    repo_id: RepoId,
     user: SignedIn,
     factory: SessionFactory,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -239,7 +243,7 @@ def _own_review(session: Session, user: User, review_id: int) -> tuple[Review, R
 
 
 @router.get("/reviews/{review_id}")
-def review_detail(review_id: int, user: SignedIn, factory: SessionFactory) -> ReviewDetail:
+def review_detail(review_id: ReviewId, user: SignedIn, factory: SessionFactory) -> ReviewDetail:
     with session_scope(factory) as session:
         review, repo, _ = _own_review(session, user, review_id)
         findings = session.scalars(
@@ -265,7 +269,7 @@ def review_detail(review_id: int, user: SignedIn, factory: SessionFactory) -> Re
 
 
 @router.post("/reviews/{review_id}/rerun", status_code=202)
-def rerun(review_id: int, user: SignedIn, factory: SessionFactory) -> ReviewOut:
+def rerun(review_id: ReviewId, user: SignedIn, factory: SessionFactory) -> ReviewOut:
     """Review the same commit again (FR-27). The new record is created now, as the next run and
     pending, in the same transaction as its job; the worker posts and completes it."""
     now = datetime.now(UTC)

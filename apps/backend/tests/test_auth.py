@@ -35,6 +35,7 @@ def env(monkeypatch: pytest.MonkeyPatch, migrated_factory: sessionmaker[Session]
     monkeypatch.setenv("AUTH_TOKEN_SECRET", KEY)
     monkeypatch.setenv("API_PUBLIC_URL", "http://127.0.0.1:8000")
     monkeypatch.setenv("DASHBOARD_URL", "http://localhost:3000")
+    monkeypatch.setattr(auth, "_limiter", auth.RateLimiter(auth.RATE_LIMIT, 60))  # per test
 
 
 @pytest.fixture

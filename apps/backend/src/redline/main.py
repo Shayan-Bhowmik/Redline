@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 
@@ -50,7 +51,22 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     worker.join(timeout=30)
 
 
+def allowed_origins() -> list[str]:
+    """The dashboard origins from CORS_ALLOWED_ORIGINS (comma-separated). Unset allows none,
+    and a wildcard is never honored: only listed origins may call the API from a browser."""
+    origins = [o.strip().rstrip("/") for o in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",")]
+    return [o for o in origins if o and o != "*"]
+
+
 app = FastAPI(title="Redline", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins(),  # read at startup, like the rest of the server settings
+    allow_methods=["GET", "POST", "PUT"],
+    allow_headers=["Authorization", "Content-Type"],
+    expose_headers=["Retry-After"],
+    allow_credentials=False,  # the API takes a bearer token, never cookies, across origins
+)
 app.include_router(auth.router)
 app.include_router(api.router)
 

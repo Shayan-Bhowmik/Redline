@@ -9,8 +9,12 @@ import base64
 import hashlib
 import hmac
 import logging
+import math
 import os
 import secrets
+import threading
+import time
+from collections import deque
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from urllib.parse import urlencode
@@ -224,7 +228,39 @@ def current_user(
         user = session.get(User, int(claims["sub"]))
     if user is None:  # deleted since the token was issued
         raise HTTPException(401, "invalid or expired token", headers={"WWW-Authenticate": "Bearer"})
+    wait = _limiter.wait(user.id, time.monotonic())
+    if wait:
+        logger.warning("rate limited user=%s", user.login)
+        raise HTTPException(429, "too many requests", headers={"Retry-After": str(wait)})
     return user
+
+
+class RateLimiter:
+    """At most `limit` requests per user in any `window` seconds (a sliding window).
+
+    shortcut: kept in this process's memory, right for the one Render instance; move it to the
+    database or Redis if the API ever runs on more than one instance.
+    """
+
+    def __init__(self, limit: int, window: float) -> None:
+        self.limit, self.window = limit, window
+        self._seen: dict[int, deque[float]] = {}
+        self._lock = threading.Lock()  # sync dependencies run in a thread pool
+
+    def wait(self, key: int, now: float) -> int:
+        """0 if the request may go ahead (and counts it), else whole seconds to wait."""
+        with self._lock:
+            seen = self._seen.setdefault(key, deque())
+            while seen and seen[0] <= now - self.window:
+                seen.popleft()
+            if len(seen) >= self.limit:
+                return max(1, math.ceil(seen[0] + self.window - now))
+            seen.append(now)
+            return 0
+
+
+RATE_LIMIT = 120  # requests per user per minute; a dashboard page makes a handful
+_limiter = RateLimiter(RATE_LIMIT, 60)
 
 
 class Me(BaseModel):

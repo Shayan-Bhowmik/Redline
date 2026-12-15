@@ -62,6 +62,8 @@ def alembic_config(monkeypatch: pytest.MonkeyPatch) -> AlembicConfig:
 # A throwaway Postgres (postgresql+psycopg://...) to run the database tests on instead of
 # SQLite; every test wipes its public schema. See docs/testing.md.
 TEST_POSTGRES_URL = os.environ.get("TEST_POSTGRES_URL", "")
+# Read when redline.main is imported, like on a real server; set before any test imports it.
+os.environ.setdefault("CORS_ALLOWED_ORIGINS", "http://localhost:3000")
 
 
 @pytest.fixture

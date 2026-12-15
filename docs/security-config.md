@@ -62,6 +62,13 @@ Not secret, but kept in `.env` with the rest: `GITHUB_APP_CLIENT_ID` (the app's 
 
 At every sign-in the API asks GitHub, with the user's token, which installations of the app the user can access (`GET /user/installations`) and which repositories in each (`GET /user/installations/{id}/repositories`), and replaces that user's `user_installations` and `user_repositories` rows, so lost access disappears at the next sign-in. Every dashboard query joins through those rows: another user's repository answers 404. Changing settings needs GitHub `admin` permission on the repository (owner decision 2026-12-15), otherwise 403.
 
+## API protections (P4-08)
+
+- **CORS allowlist:** browsers may call the API only from the origins in `CORS_ALLOWED_ORIGINS` (exact scheme, host and port, comma-separated, read at startup). Unset allows none and `*` is ignored. Methods GET, POST and PUT; headers `Authorization` and `Content-Type`; no credentials (the API takes a bearer token, never cookies, across origins). A preflight from any other origin gets 400 and no `Access-Control-Allow-Origin`. Production sets it to the Vercel URL (P6-06); preview domains come with P7-09.
+- **Rate limit:** 120 requests per signed-in user per minute (sliding window), then 429 with `Retry-After`. Counted after the token is checked, in the process's memory: right for one Render instance. Reruns also count toward the 20 reviews per repository per day.
+- **Input validation:** path IDs must be 1 to 2^31-1 (422 otherwise, never an SQL overflow); the settings body is strict (`enabled` must be a JSON boolean), at most 64 KB, and checked by the same rules as `.redline.yml`; query values are bounded (`limit` 1 to 100, `status` and `range` from fixed lists); cursors that do not decode give 400.
+- **Tests:** `apps/backend/tests/test_api_security.py`. It fails when a route is added without being listed as public by design or probed for cross-tenant access.
+
 ## Dashboard sign-in (P4-03)
 
 See [ADR-004](adr/ADR-004-dashboard-sign-in.md). The GitHub App's user authorization with state (CSRF) and PKCE S256; the flow cookie is HttpOnly, SameSite=Lax, path `/auth/github`, 10 minutes. The dashboard gets a single-use 60-second code (stored only as SHA-256) and swaps it for a 1-hour HS256 token kept in memory. The GitHub user token is used once to read the profile and never stored. The callback is set in the app's settings as "Redirect URI" (`http://127.0.0.1:8000/auth/github/callback` for development); wildcard matching, "Request user authorization (OAuth) during installation" and device flow stay off.
