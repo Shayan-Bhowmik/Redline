@@ -35,12 +35,16 @@ spec.loader.exec_module(record_e2e)
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch: pytest.MonkeyPatch, migrated_factory: sessionmaker[Session]) -> None:
-    """No host name resolves, so any real network call fails the test."""
+    """Only this machine's names resolve, so any call to the internet fails the test. The test
+    database may be a local Postgres (CI reaches it as localhost)."""
+    resolve = socket.getaddrinfo
 
-    def blocked(*args: object, **kwargs: object) -> None:
-        raise OSError(f"network access blocked in this test: {args[:2]}")
+    def local_only(host: object, *args: Any, **kwargs: Any) -> Any:
+        if host not in ("localhost", "127.0.0.1", "::1"):
+            raise OSError(f"network access blocked in this test: {host}")
+        return resolve(host, *args, **kwargs)
 
-    monkeypatch.setattr(socket, "getaddrinfo", blocked)
+    monkeypatch.setattr(socket, "getaddrinfo", local_only)
     monkeypatch.setenv("GITHUB_WEBHOOK_SECRET", SECRET)
     monkeypatch.setenv("GITHUB_APP_SLUG", BOT_SLUG)
 
@@ -115,6 +119,12 @@ def assert_matches(review: dict[str, Any], recording: dict[str, Any]) -> None:
     assert review["body"] == expected["body"]
     comments = sorted(review["comments"], key=lambda c: (c["path"], c["line"], c["body"]))
     assert comments == expected["comments"]
+
+
+def test_internet_names_do_not_resolve() -> None:
+    with pytest.raises(OSError, match="blocked"):
+        socket.getaddrinfo("api.github.com", 443)
+    assert socket.getaddrinfo("localhost", 5432)
 
 
 def test_a_recorded_run_exists() -> None:
