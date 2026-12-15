@@ -217,6 +217,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Rules
+         * @description The rule catalog (ADR-003), in catalog order, for the dashboard's settings form.
+         */
+        get: operations["list_rules_rules_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhook": {
         parameters: {
             query?: never;
@@ -365,6 +385,21 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** RuleOut */
+        RuleOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            severity: components["schemas"]["Severity"];
+            /**
+             * File Type
+             * @enum {string}
+             */
+            file_type: "any" | "workflow" | "terraform" | "dockerfile" | "python";
+            /** On By Default */
+            on_by_default: boolean;
+        };
         /** SettingsBody */
         SettingsBody: {
             /** Enabled */
@@ -374,6 +409,11 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * Severity
+         * @enum {string}
+         */
+        Severity: "critical" | "high" | "medium" | "low" | "info";
         /** TokenOut */
         TokenOut: {
             /** Token */
@@ -811,6 +851,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Usage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_rules_rules_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"][];
                 };
             };
             /** @description Validation Error */

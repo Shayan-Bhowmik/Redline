@@ -67,3 +67,4 @@ Settings saved in the dashboard (`PUT /repos/{id}/settings`) use the same keys a
 - **Merging:** the dashboard settings are the base, and every key set in `.redline.yml` wins over the dashboard's (owner decision 2026-12-14), so configuration in the repository stays reviewable in pull requests. The summary's **Settings used** says which applied: built-in defaults, dashboard settings, the file, or the file over dashboard settings.
 - **On/off (FR-20):** a repository switched off in the dashboard is not reviewed; the worker logs `review skipped: turned off in the dashboard`. Repositories are on by default.
 - **Takes effect** at the next review (the next push), with no restart.
+- **Rule list:** `GET /rules` (signed in) returns the rule catalog in ADR-003 order: ID, short title, severity, file type and whether the rule is on by default. The dashboard's settings form is built from it, so it always matches the analyzers.

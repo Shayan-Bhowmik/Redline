@@ -31,6 +31,7 @@ from redline.models import (
     UserInstallation,
     UserRepository,
 )
+from redline.rules import RULES, FileType, Severity
 
 router = APIRouter()
 SessionFactory = Annotated[sessionmaker[Session], Depends(session_factory)]
@@ -381,3 +382,26 @@ def usage(
         findings_by_severity=dict(sum(severity.values(), Counter())),
         findings_by_rule=dict(sum(rule.values(), Counter())),
     )
+
+
+class RuleOut(BaseModel):
+    id: str
+    title: str
+    severity: Severity
+    file_type: FileType
+    on_by_default: bool
+
+
+@router.get("/rules")
+def list_rules(user: SignedIn) -> list[RuleOut]:
+    """The rule catalog (ADR-003), in catalog order, for the dashboard's settings form."""
+    return [
+        RuleOut(
+            id=rule_id,
+            title=r.title,
+            severity=r.severity,
+            file_type=r.file_type,
+            on_by_default=r.on_by_default,
+        )
+        for rule_id, r in RULES.items()
+    ]

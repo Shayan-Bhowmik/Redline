@@ -1,18 +1,28 @@
 "use client";
-import { LayoutGrid } from "lucide-react";
+import { FolderGit2, LayoutGrid } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback } from "react";
 
 import { Logo } from "@/components/logo";
+import { Toaster } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { endSession } from "@/lib/session";
 import { must, useLoad } from "@/lib/use-load";
 import { cn } from "@/lib/utils";
 
-// Pages are added here as their tickets land (Repositories P5-05, Reviews P5-06, Analytics P5-08).
-const NAV = [{ href: "/app/", label: "Overview", icon: LayoutGrid }];
+// Pages are added here as their tickets land (Reviews P5-06, Analytics P5-08).
+const NAV = [
+  { href: "/app/", label: "Overview", icon: LayoutGrid },
+  { href: "/app/repos/", label: "Repositories", icon: FolderGit2 },
+];
+
+/** Overview matches only itself; other sections also match their sub-pages. */
+function isActive(pathname: string, href: string): boolean {
+  const path = pathname.endsWith("/") ? pathname : pathname + "/";
+  return href === "/app/" ? path === href : path.startsWith(href);
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -24,21 +34,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-btn focus:bg-foreground focus:px-4 focus:py-2 focus:text-background">
         Skip to content
       </a>
-      <aside className="flex items-center justify-between border-b border-border px-5 py-4 lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:items-stretch lg:justify-start lg:border-r lg:border-b-0 lg:px-4 lg:py-6">
+      <aside className="flex flex-wrap items-center justify-between gap-y-3 border-b border-border px-5 py-4 lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:items-stretch lg:justify-start lg:border-r lg:border-b-0 lg:px-4 lg:py-6">
         <div className="lg:px-2.5 lg:pb-8">
           <Logo />
         </div>
-        <nav aria-label="Main" className="hidden lg:block">
+        <nav aria-label="Main" className="order-last -mx-1 flex w-full gap-1 lg:order-none lg:mx-0 lg:block">
           {NAV.map(({ href, label, icon: Icon }) => {
-            const active = pathname === href || pathname === href.slice(0, -1);
+            const active = isActive(pathname, href);
             return (
               <Link
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative mb-1 flex h-11 items-center gap-3 rounded-[12px] px-3.5 text-muted-foreground hover:text-foreground",
-                  active && "border border-border bg-surface-2 text-foreground before:absolute before:top-3 before:bottom-3 before:-left-px before:w-[3px] before:rounded-full before:bg-brand",
+                  "relative flex h-11 items-center gap-3 rounded-[12px] border border-transparent px-3.5 text-muted-foreground hover:text-foreground lg:mb-1",
+                  active && "border-border bg-surface-2 text-foreground before:absolute before:top-3 before:bottom-3 before:-left-px before:w-[3px] before:rounded-full before:bg-brand",
                 )}
               >
                 <Icon aria-hidden className="size-[18px]" />
@@ -61,10 +71,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Button>
         </div>
       </aside>
-      <main id="main" className="relative overflow-hidden px-5 py-8 sm:px-9">
+      <main id="main" className="relative overflow-clip px-5 py-8 sm:px-9">
         <div aria-hidden className="pointer-events-none absolute -top-72 -right-48 h-[600px] w-[800px] bg-[radial-gradient(closest-side,rgb(255_255_255/0.07),transparent)]" />
         <div className="relative">{children}</div>
       </main>
+      <Toaster />
     </div>
   );
 }
