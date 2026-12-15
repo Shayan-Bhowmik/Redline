@@ -21,6 +21,10 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+class GraphQLError(RuntimeError):
+    """GitHub's GraphQL API answered with errors."""
+
+
 class GitHubApp:
     """Authenticates as the GitHub App. Tokens are held in memory only and never logged."""
 
@@ -77,6 +81,13 @@ class GitHubApp:
         response = self._http.post(path, json=body, headers={"Authorization": f"Bearer {bearer}"})
         response.raise_for_status()
         return response.json()
+
+    def graphql(self, query: str, variables: dict[str, Any], bearer: str) -> Any:
+        """Run one GraphQL query or mutation and return its `data`; any error raises."""
+        body = self.post("/graphql", bearer, {"query": query, "variables": variables})
+        if body.get("errors"):  # GraphQL can report errors with a success status
+            raise GraphQLError(str(body["errors"])[:300])
+        return body["data"]
 
     def get_all(self, path: str, bearer: str, key: str | None = None) -> list[Any]:
         """GET every page of a list endpoint. `key` picks the list out of wrapped responses."""

@@ -6,7 +6,7 @@ number; GitHub only accepts lines the diff shows.
 """
 
 import logging
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 import httpx
@@ -16,6 +16,7 @@ from redline.diff import FileDiff
 from redline.github_app import GitHubApp
 from redline.review import ReviewResult
 from redline.summary import render
+from redline.threads import marker
 
 logger = logging.getLogger("redline.review")
 
@@ -42,7 +43,20 @@ def comment_payload(finding: Finding) -> dict[str, str | int]:
 
 def body(finding: Finding) -> str:
     text = f"**{finding.rule_id}** ({finding.severity}): {finding.message}"
-    return f"{text}\n\n{finding.suggestion}" if finding.suggestion else text
+    if finding.suggestion:
+        text += f"\n\n{finding.suggestion}"
+    return f"{text}\n\n{marker(finding.rule_id)}"
+
+
+def already_reviewed(app: GitHubApp, job: Mapping[str, Any], bot: str) -> bool:
+    """True if the bot already reviewed this head commit: one review per commit (FR-14)."""
+    token = app.installation_token(job["installation_id"])
+    reviews = app.get_all(f"/repos/{job['repo']}/pulls/{job['pr_number']}/reviews", token)
+    return any(
+        (r.get("user") or {}).get("login", "").lower() == bot.lower()
+        and r.get("commit_id") == job["head_sha"]
+        for r in reviews
+    )
 
 
 def post_review(
@@ -51,8 +65,13 @@ def post_review(
     result: ReviewResult,
     inline: list[Finding],
     unplaced: list[Finding],
+    commented: int = 0,
+    fixed: Sequence[tuple[str, str]] = (),
 ) -> None:
-    """Post one COMMENT review on the head commit.
+    """Post one COMMENT review on the head commit, with only new inline comments.
+
+    `commented` counts findings that already have a comment; `fixed` is (rule, path) of
+    earlier comments whose finding is gone, listed so the author sees what was resolved.
 
     GitHub rejects the whole review (422) if any comment cannot be placed and does not say
     which one, so the fallback posts again with every finding in the summary (FR-15).
@@ -67,7 +86,13 @@ def post_review(
             {
                 **review,
                 "body": render(
-                    result.findings, len(inline), unplaced, result.skipped, result.config
+                    result.findings,
+                    len(inline),
+                    unplaced,
+                    result.skipped,
+                    result.config,
+                    commented=commented,
+                    fixed=fixed,
                 ),
                 "comments": [comment_payload(f) for f in inline],
             },
@@ -86,7 +111,16 @@ def post_review(
             job["pr_number"],
         )
     listed = inline + unplaced
-    body = render(result.findings, 0, listed, result.skipped, result.config, rejected=True)
+    body = render(
+        result.findings,
+        0,
+        listed,
+        result.skipped,
+        result.config,
+        rejected=True,
+        commented=commented,
+        fixed=fixed,
+    )
     app.post(path, token, {**review, "body": body})
 
 

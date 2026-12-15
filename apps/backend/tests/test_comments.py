@@ -6,12 +6,14 @@ Replayed from GitHub API fixtures through respx; nothing reaches GitHub.
 import base64
 import json
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 import respx
+from conftest import PullRequestState
 
 from redline.analysis import Finding
 from redline.comments import comment_payload, place_comments, post_review
@@ -117,7 +119,8 @@ def test_payload_is_what_the_reviews_api_takes() -> None:
         "path": "a.py",
         "line": 3,
         "side": "RIGHT",
-        "body": "**PY001** (high): `eval` runs code.\n\nUse `ast.literal_eval`.",
+        "body": "**PY001** (high): `eval` runs code.\n\nUse `ast.literal_eval`.\n\n"
+        "<!-- redline:PY001 -->",
     }
 
 
@@ -197,12 +200,14 @@ def test_no_findings_still_posts_a_review(github: tuple[GitHubApp, respx.MockRou
 
 def test_worker_posts_the_fixture_review_with_its_delivery_id(
     github: tuple[GitHubApp, respx.MockRouter],
+    pr_state: Callable[[int], PullRequestState],
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     from redline import worker
 
     app, router = github
+    pr_state(9)
     monkeypatch.setattr(worker, "github", lambda: app)
     mock_pull_request(router)
     router.get(f"{API_URL}/repos/{REPO}/contents/.redline.yml").mock(

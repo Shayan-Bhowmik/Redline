@@ -34,6 +34,8 @@ def render(
     skipped: list[tuple[str, str]],
     config: ActiveConfig,
     rejected: bool = False,
+    commented: int = 0,
+    fixed: Sequence[tuple[str, str]] = (),
 ) -> str:
     """Markdown body of the review. `findings` is every finding; `listed` those not inline."""
     parts = ["## Redline review", ""]
@@ -47,8 +49,10 @@ def render(
         ]
     if findings:
         parts += [
-            f"**{len(findings)} issue(s)** on the changed lines: {inline} as inline comments, "
-            f"{len(listed)} listed below.",
+            f"**{len(findings)} issue(s)** on the changed lines: {inline} as "
+            + ("new inline comments, " if commented else "inline comments, ")
+            + (f"{commented} already commented, " if commented else "")
+            + f"{len(listed)} listed below.",
             "",
             *_counts(findings),
         ]
@@ -56,7 +60,12 @@ def render(
         parts.append("No issues found on the changed lines.")
     if rejected:
         parts += ["", "GitHub could not place the inline comments on this diff, so all are listed."]
-    budget = LIST_BUDGET // 2 if listed and skipped else LIST_BUDGET
+    budget = LIST_BUDGET // max(1, sum(map(bool, (listed, skipped, fixed))))
+    if fixed:
+        parts += ["", f"### Fixed since the last review ({len(fixed)})", ""]
+        parts += _bounded(
+            [f"- **{rule}** in {code(path)}" for rule, path in fixed], budget, "fix(es)"
+        )
     if listed:
         parts += ["", "### Not shown inline", ""]
         parts += _bounded(
