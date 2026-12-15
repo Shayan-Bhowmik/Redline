@@ -47,12 +47,24 @@ Run the API locally: `uv run --env-file ../../.env uvicorn redline.main:app --ho
 
 ### Dashboard
 
-The Next.js app comes in P5-02. For now `apps/dashboard` holds the typed API client (P4-07):
+`apps/dashboard` is a Next.js app (TypeScript, Tailwind CSS v4, shadcn/ui) built as a static export: `npm run build` writes plain HTML, CSS and JS to `apps/dashboard/out/`, with no server.
 
-- `apps/dashboard/openapi.json`: the API's OpenAPI spec, written by `apps/backend/scripts/export_openapi.py`.
-- `apps/dashboard/src/lib/api/schema.d.ts`: types generated from it with `openapi-typescript`. Never edit it by hand.
-- `apps/dashboard/src/lib/api/client.ts`: `createApi(baseUrl, token)`, an `openapi-fetch` client typed by those paths.
-- `apps/dashboard/src/lib/api/contract.ts`: the fields the screens need from each response, checked by the type checker only.
+```bash
+cd apps/dashboard
+npm ci
+npm run dev        # http://localhost:3000
+npm run lint
+npm run typecheck
+npm run build      # static site in out/
+```
+
+- **Design tokens** live in `src/app/globals.css` (`--rl-*` variables, from [docs/design-direction.md](docs/design-direction.md)). Components use them through Tailwind classes such as `bg-surface`, `text-brand` and `rounded-card`, so changing one token restyles every place that uses it.
+- **Fonts** are self-hosted. Inter and JetBrains Mono come from npm (`@fontsource-variable`). Satoshi is fetched from Fontshare by `scripts/fetch-fonts.mjs` before `dev` and `build`, checked against a pinned SHA-256, and git-ignored: its licence (ITF Free Font License) allows using it on our site but not redistributing the file through a public repository.
+- **API client** (P4-07):
+  - `openapi.json`: the API's OpenAPI spec, written by `apps/backend/scripts/export_openapi.py`.
+  - `src/lib/api/schema.d.ts`: types generated from it with `openapi-typescript`. Never edit it by hand.
+  - `src/lib/api/client.ts`: `createApi(baseUrl, token)`, an `openapi-fetch` client typed by those paths.
+  - `src/lib/api/contract.ts`: the fields the screens need from each response, checked by the type checker only.
 
 After changing an API route or response model, regenerate both files and type-check (the backend tests and CI fail while the spec is stale):
 

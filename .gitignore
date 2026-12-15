@@ -44,6 +44,8 @@ out/
 .vercel/
 *.tsbuildinfo
 next-env.d.ts
+# Satoshi is fetched at build time; its licence forbids redistributing it through this public repo
+apps/dashboard/src/fonts/Satoshi-*.woff2
 
 # Build output
 build/
