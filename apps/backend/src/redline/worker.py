@@ -1,6 +1,7 @@
 import logging
 import os
 import threading
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import cache
@@ -15,6 +16,7 @@ from redline.github_app import GitHubApp, make_http
 from redline.jobs import claim_job, fail_job, finish_job, recover_stuck_jobs
 from redline.pr_files import fetch_contents, fetch_pr_files
 from redline.review import MAX_FINDINGS, analyze_pull_request, select_files
+from redline.store import save_review
 from redline.threads import fixed_threads, resolve_threads, review_threads, split
 
 logger = logging.getLogger("redline.worker")
@@ -38,6 +40,7 @@ def own_bot() -> str:
 
 
 def review(payload: dict[str, Any]) -> None:
+    start = time.perf_counter()
     app, installation, repo, bot = github(), payload["installation_id"], payload["repo"], own_bot()
     # Also makes a retry safe when GitHub took the review but the answer was lost.
     if already_reviewed(app, payload, bot):
@@ -85,7 +88,7 @@ def review(payload: dict[str, Any]) -> None:
         config.config.preset,
         config.config.severity,
     )
-    post_review(
+    github_review_id = post_review(
         app,
         payload,
         result,
@@ -96,6 +99,13 @@ def review(payload: dict[str, Any]) -> None:
         hidden=len(result.findings) - len(shown),
     )
     resolve_threads(app, payload, fixed)
+    # shortcut: saved after posting, so if this save fails the retry sees the posted review and
+    # skips, and the dashboard misses this one review; GitHub still has it.
+    saved = save_review(
+        payload, result.findings, github_review_id, int((time.perf_counter() - start) * 1000)
+    )
+    if not saved:
+        logger.warning("review already stored delivery=%s", payload.get("delivery_id"))
     logger.info(
         "review posted delivery=%s repo=%s pr=%d sha=%s",
         payload.get("delivery_id"),

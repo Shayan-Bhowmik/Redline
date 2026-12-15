@@ -19,7 +19,14 @@ from redline.github_app import API_URL, GitHubApp, GraphQLError
 from redline.threads import review_threads
 
 PR = 9
-JOB = {"installation_id": 42, "repo": SANDBOX, "pr_number": PR, "base_sha": "base"}
+JOB = {
+    "installation_id": 42,
+    "repo": SANDBOX,
+    "repo_id": 9001,
+    "account": "octo",
+    "pr_number": PR,
+    "base_sha": "base",
+}
 OURS = f"{BOT_SLUG}[bot]"
 # The four findings of the fixture pull request, as threads GitHub keeps after review one.
 FIRST_REVIEW = [

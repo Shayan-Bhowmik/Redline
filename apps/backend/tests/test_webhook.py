@@ -22,6 +22,8 @@ SECRET = "test-webhook-secret"
 REVIEW_FIELDS = {
     "installation_id": 42,
     "repo": "Shayan-Bhowmik/redline-sandbox",
+    "repo_id": 1111111,
+    "account": "Shayan-Bhowmik",
     "pr_number": 7,
     "head_sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
     "base_sha": "9049f1265b7d61be4a8904a9a27120d2064dab3b",
@@ -33,7 +35,11 @@ def pr_payload(action: str = "opened", sender: str = "octocat") -> dict[str, Any
         "action": action,
         "sender": {"login": sender},
         "installation": {"id": REVIEW_FIELDS["installation_id"]},
-        "repository": {"full_name": REVIEW_FIELDS["repo"]},
+        "repository": {
+            "full_name": REVIEW_FIELDS["repo"],
+            "id": REVIEW_FIELDS["repo_id"],
+            "owner": {"login": REVIEW_FIELDS["account"]},
+        },
         "pull_request": {
             "draft": False,
             "number": REVIEW_FIELDS["pr_number"],
@@ -247,6 +253,7 @@ def test_startup_survives_cleanup_failure(
     with TestClient(app) as started:  # no tables: cleanup fails, app still starts
         assert started.get("/webhook").status_code == 405
     assert "delivery cleanup failed" in caplog.text
+    assert "review cleanup failed" in caplog.text
 
 
 def add_review_jobs(factory: sessionmaker[Session], repo: str, count: int, age: timedelta) -> None:
