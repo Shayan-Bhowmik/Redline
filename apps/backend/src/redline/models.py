@@ -166,3 +166,14 @@ class UsageDaily(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     review_count: Mapped[int] = mapped_column(Integer, default=0)
     findings_by_severity: Mapped[dict[str, int]] = mapped_column(JSON, default=dict)
+
+
+class LoginCode(Base):
+    """A single-use code that hands a finished GitHub sign-in to the dashboard (ADR-004).
+    Only its SHA-256 is stored, so a leaked database row cannot be redeemed."""
+
+    __tablename__ = "login_codes"
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

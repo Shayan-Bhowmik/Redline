@@ -53,8 +53,14 @@ No organization or account permissions. "Request user authorization (OAuth) duri
 |---|---|---|---|
 | `GITHUB_WEBHOOK_SECRET` | Verifies `X-Hub-Signature-256` on webhooks (P1-03) | Owner's untracked `.env` | Render environment variable (P6-05) |
 | GitHub App private key (`.pem`) | Signs the app JWT (RS256) to get installation tokens (P1-07) | File outside the repo; base64 in `.env` as `GITHUB_APP_PRIVATE_KEY_BASE64` | Render environment variable (P6-05) |
+| `GITHUB_APP_CLIENT_SECRET` | Exchanges the dashboard sign-in code with GitHub (P4-03, ADR-004) | Owner's untracked `.env` | Render environment variable (P6-05) |
+| `AUTH_TOKEN_SECRET` | Signs the 1-hour dashboard tokens (HS256); 32+ random characters, rotating it signs everyone out | Owner's untracked `.env` | Render environment variable (P6-05) |
 
-Not secret, but kept in `.env` with the rest: `GITHUB_APP_CLIENT_ID` (JWT `iss`; GitHub recommends the Client ID over the App ID).
+Not secret, but kept in `.env` with the rest: `GITHUB_APP_CLIENT_ID` (the app's **Client ID**, starting with `Iv`, not the numeric App ID: the app JWT accepts either, but GitHub's sign-in page answers 404 to the App ID; used as JWT `iss` and as the sign-in client ID), `API_PUBLIC_URL` and `DASHBOARD_URL` (sign-in redirects; the dashboard target is fixed by configuration, so the callback cannot be turned into an open redirect).
+
+## Dashboard sign-in (P4-03)
+
+See [ADR-004](adr/ADR-004-dashboard-sign-in.md). The GitHub App's user authorization with state (CSRF) and PKCE S256; the flow cookie is HttpOnly, SameSite=Lax, path `/auth/github`, 10 minutes. The dashboard gets a single-use 60-second code (stored only as SHA-256) and swaps it for a 1-hour HS256 token kept in memory. The GitHub user token is used once to read the profile and never stored. The callback is set in the app's settings as "Redirect URI" (`http://127.0.0.1:8000/auth/github/callback` for development); wildcard matching, "Request user authorization (OAuth) during installation" and device flow stay off.
 
 Rules:
 
