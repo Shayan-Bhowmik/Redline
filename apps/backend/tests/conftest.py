@@ -1,4 +1,5 @@
 import json
+import os
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -58,12 +59,30 @@ def alembic_config(monkeypatch: pytest.MonkeyPatch) -> AlembicConfig:
     return make
 
 
+# A throwaway Postgres (postgresql+psycopg://...) to run the database tests on instead of
+# SQLite; every test wipes its public schema. See docs/testing.md.
+TEST_POSTGRES_URL = os.environ.get("TEST_POSTGRES_URL", "")
+
+
+@pytest.fixture
+def database(tmp_path: Path) -> str:
+    """The URL of an empty database: a new SQLite file, or the test Postgres wiped clean."""
+    if not TEST_POSTGRES_URL:
+        return f"sqlite:///{tmp_path / 'app.db'}"
+    engine = make_engine(TEST_POSTGRES_URL)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("DROP SCHEMA public CASCADE")
+        conn.exec_driver_sql("CREATE SCHEMA public")
+    engine.dispose()
+    return TEST_POSTGRES_URL
+
+
 @pytest.fixture
 def migrated_factory(
-    tmp_path: Path, alembic_config: AlembicConfig
+    database: str, alembic_config: AlembicConfig
 ) -> Iterator[sessionmaker[Session]]:
-    """A fresh SQLite file migrated to head; also what the app's session_factory() returns."""
-    url = f"sqlite:///{tmp_path / 'app.db'}"
+    """The empty database migrated to head; also what the app's session_factory() returns."""
+    url = database
     command.upgrade(alembic_config(url), "head")
     session_factory.cache_clear()
     engine = make_engine(url)

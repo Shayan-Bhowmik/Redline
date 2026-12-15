@@ -18,6 +18,22 @@ jobs:
     defaults:
       run:
         working-directory: apps/backend
+    # A throwaway Postgres for the second test run. The password is a fixed test value for a
+    # database that exists only inside this job, not a secret.
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+        env:
+          POSTGRES_USER: redline
+          POSTGRES_PASSWORD: redline-test
+          POSTGRES_DB: redline_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U redline -d redline_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,4 +50,9 @@ jobs:
       - run: uv run ruff check --output-format=github
       - run: uv run ruff format --check
       - run: uv run mypy
-      - run: uv run pytest
+      - name: pytest (SQLite)
+        run: uv run pytest
+      - name: pytest (Postgres)
+        run: uv run pytest
+        env:
+          TEST_POSTGRES_URL: postgresql+psycopg://redline:redline-test@localhost:5432/redline_test

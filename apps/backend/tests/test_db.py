@@ -3,13 +3,16 @@ from pathlib import Path
 
 import pytest
 from alembic import command
+from alembic.autogenerate import compare_metadata
 from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import ForeignKey, String, inspect, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
-from redline.db import database_url, make_engine, session_scope
+from redline import models  # noqa: F401  (registers the tables on Base.metadata)
+from redline.db import Base, database_url, make_engine, session_scope
 
 AlembicConfig = Callable[[str], Config]
 
@@ -42,10 +45,8 @@ def factory(tmp_path: Path) -> Iterator[sessionmaker[Session]]:
     engine.dispose()
 
 
-def test_migrations_upgrade_and_downgrade_on_fresh_sqlite(
-    tmp_path: Path, alembic_config: AlembicConfig
-) -> None:
-    url = f"sqlite:///{tmp_path / 'fresh.db'}"
+def test_migrations_upgrade_and_downgrade(database: str, alembic_config: AlembicConfig) -> None:
+    url = database  # SQLite, or Postgres when TEST_POSTGRES_URL is set
     config = alembic_config(url)
     head = ScriptDirectory.from_config(config).get_current_head()
 
@@ -55,7 +56,13 @@ def test_migrations_upgrade_and_downgrade_on_fresh_sqlite(
         version = conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar()
     assert version == head
 
+    with engine.connect() as conn:
+        # The models and the migrations describe the same schema (what `alembic check` tests).
+        diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+    assert diff == []
+
     command.downgrade(config, "base")
+    assert inspect(engine).get_table_names() == ["alembic_version"]
     with engine.connect() as conn:
         assert conn.exec_driver_sql("SELECT count(*) FROM alembic_version").scalar() == 0
     engine.dispose()
