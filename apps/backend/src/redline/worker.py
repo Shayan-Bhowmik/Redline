@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from redline.comments import place_comments
 from redline.config import fetch_config
 from redline.github_app import GitHubApp, make_http
 from redline.jobs import claim_job, fail_job, finish_job, recover_stuck_jobs
@@ -45,10 +46,14 @@ def review(payload: dict[str, Any]) -> None:
     if config.problems:
         logger.warning("invalid %s, using defaults: %s", config.source, "; ".join(config.problems))
     result = analyze_pull_request(files, contents, config)
-    # Posting the review and its summary arrive in Phase 3.
+    comments, unplaced = place_comments(result.findings, result.diffs)
+    # Posting the review and its summary arrive in P3-02.
     logger.info(
-        "review found %d findings (%d ignored files) config=%s preset=%s min_severity=%s",
+        "review found %d findings (%d inline, %d for the summary, %d ignored files) "
+        "config=%s preset=%s min_severity=%s",
         len(result.findings),
+        len(comments),
+        len(unplaced),
         len(result.ignored),
         config.source,
         config.config.preset,

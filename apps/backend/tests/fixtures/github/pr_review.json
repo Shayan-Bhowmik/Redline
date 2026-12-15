@@ -1,0 +1,82 @@
+{
+  "files": [
+    {
+      "sha": "0000000000000000000000000000000000000000",
+      "filename": ".github/workflows/ci.yml",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 2,
+      "changes": 3,
+      "blob_url": "https://github.com/Shayan-Bhowmik/redline-sandbox/blob/HEAD/.github/workflows/ci.yml",
+      "raw_url": "https://github.com/Shayan-Bhowmik/redline-sandbox/raw/HEAD/.github/workflows/ci.yml",
+      "contents_url": "https://api.github.com/repos/Shayan-Bhowmik/redline-sandbox/contents/.github/workflows/ci.yml?ref=HEAD",
+      "patch": "@@ -2,8 +2,6 @@\n on: [push]\n permissions:\n   contents: read\n-# legacy: remove\n-# legacy: remove too\n jobs:\n   test:\n     runs-on: ubuntu-latest\n@@ -25,4 +23,5 @@\n     timeout-minutes: 5\n     steps:\n       - uses: example-org/cache-action@v3\n+      - uses: example-org/setup-tool@v2\n       - run: echo lint"
+    },
+    {
+      "sha": "0000000000000000000000000000000000000000",
+      "filename": "infra/main.tf",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "changes": 10,
+      "blob_url": "https://github.com/Shayan-Bhowmik/redline-sandbox/blob/HEAD/infra/main.tf",
+      "raw_url": "https://github.com/Shayan-Bhowmik/redline-sandbox/raw/HEAD/infra/main.tf",
+      "contents_url": "https://api.github.com/repos/Shayan-Bhowmik/redline-sandbox/contents/infra/main.tf?ref=HEAD",
+      "patch": "@@ -0,0 +1,10 @@\n+resource \"aws_security_group\" \"ssh\" {\n+  name = \"ssh\"\n+\n+  ingress {\n+    from_port   = 22\n+    to_port     = 22\n+    protocol    = \"tcp\"\n+    cidr_blocks = [\"0.0.0.0/0\"]\n+  }\n+}"
+    },
+    {
+      "sha": "0000000000000000000000000000000000000000",
+      "filename": "Dockerfile",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "blob_url": "https://github.com/Shayan-Bhowmik/redline-sandbox/blob/HEAD/Dockerfile",
+      "raw_url": "https://github.com/Shayan-Bhowmik/redline-sandbox/raw/HEAD/Dockerfile",
+      "contents_url": "https://api.github.com/repos/Shayan-Bhowmik/redline-sandbox/contents/Dockerfile?ref=HEAD",
+      "patch": "@@ -1,4 +1,4 @@\n-FROM python:3.12-slim@sha256:0000000000000000000000000000000000000000000000000000000000000000\n+FROM python:latest\n WORKDIR /app\n COPY . .\n USER app",
+      "previous_filename": "docker/Dockerfile"
+    },
+    {
+      "sha": "0000000000000000000000000000000000000000",
+      "filename": "app/tools.py",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 1,
+      "changes": 6,
+      "blob_url": "https://github.com/Shayan-Bhowmik/redline-sandbox/blob/HEAD/app/tools.py",
+      "raw_url": "https://github.com/Shayan-Bhowmik/redline-sandbox/raw/HEAD/app/tools.py",
+      "contents_url": "https://api.github.com/repos/Shayan-Bhowmik/redline-sandbox/contents/app/tools.py?ref=HEAD",
+      "patch": "@@ -1,4 +1,8 @@\n import ast\r\n \r\n def parse(text):\r\n-    return ast.literal_eval(text)\n\\ No newline at end of file\n+    return ast.literal_eval(text)\r\n+\r\n+\r\n+def calc(text):\r\n+    return eval(text)\n\\ No newline at end of file"
+    },
+    {
+      "sha": "0000000000000000000000000000000000000000",
+      "filename": "infra/old.tf",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 3,
+      "changes": 3,
+      "blob_url": "https://github.com/Shayan-Bhowmik/redline-sandbox/blob/HEAD/infra/old.tf",
+      "raw_url": "https://github.com/Shayan-Bhowmik/redline-sandbox/raw/HEAD/infra/old.tf",
+      "contents_url": "https://api.github.com/repos/Shayan-Bhowmik/redline-sandbox/contents/infra/old.tf?ref=HEAD",
+      "patch": "@@ -1,3 +0,0 @@\n-resource \"aws_s3_bucket\" \"old\" {\n-  bucket = \"old\"\n-}"
+    },
+    {
+      "sha": "0000000000000000000000000000000000000000",
+      "filename": "docs/logo.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "changes": 0,
+      "blob_url": "https://github.com/Shayan-Bhowmik/redline-sandbox/blob/HEAD/docs/logo.png",
+      "raw_url": "https://github.com/Shayan-Bhowmik/redline-sandbox/raw/HEAD/docs/logo.png",
+      "contents_url": "https://api.github.com/repos/Shayan-Bhowmik/redline-sandbox/contents/docs/logo.png?ref=HEAD"
+    }
+  ],
+  "contents": {
+    ".github/workflows/ci.yml": "name: ci\non: [push]\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - run: echo step1\n      - run: echo step2\n      - run: echo step3\n      - run: echo step4\n      - run: echo step5\n      - run: echo step6\n      - run: echo step7\n      - run: echo step8\n      - run: echo step9\n      - run: echo step10\n      - run: echo step11\n  lint:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - uses: example-org/cache-action@v3\n      - uses: example-org/setup-tool@v2\n      - run: echo lint\n",
+    "infra/main.tf": "resource \"aws_security_group\" \"ssh\" {\n  name = \"ssh\"\n\n  ingress {\n    from_port   = 22\n    to_port     = 22\n    protocol    = \"tcp\"\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n}\n",
+    "Dockerfile": "FROM python:latest\nWORKDIR /app\nCOPY . .\nUSER app\nCMD [\"python\", \"main.py\"]\n",
+    "app/tools.py": "import ast\r\n\r\ndef parse(text):\r\n    return ast.literal_eval(text)\r\n\r\n\r\ndef calc(text):\r\n    return eval(text)"
+  }
+}

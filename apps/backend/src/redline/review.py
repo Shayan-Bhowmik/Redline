@@ -22,6 +22,7 @@ class ReviewResult:
     findings: list[Finding]
     ignored: list[str]  # paths skipped by the `ignore` setting
     config: ActiveConfig  # shown in the summary, with any problems (FR-18, FR-22)
+    diffs: Mapping[str, FileDiff]  # parsed patches, to place findings as comments
 
 
 def registry_for(config: ActiveConfig) -> Registry:
@@ -57,4 +58,4 @@ def analyze_pull_request(
             logger.warning("unreadable patch for %s: %s", path, exc)
             continue
         found += registry.run(SourceFile(path, changed.patch, contents.get(path)), settings)
-    return ReviewResult(changed_line_findings(found, diffs), ignored, config)
+    return ReviewResult(changed_line_findings(found, diffs), ignored, config, diffs)
