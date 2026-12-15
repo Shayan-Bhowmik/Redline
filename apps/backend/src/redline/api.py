@@ -7,7 +7,8 @@ user_repositories), so another tenant's rows are never found: they answer 404, n
 import base64
 import binascii
 import json
-from datetime import UTC, datetime
+from collections import Counter
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -310,3 +311,69 @@ def rerun(review_id: int, user: SignedIn, factory: SessionFactory) -> ReviewOut:
             return ReviewOut(**_out(new))
     except IntegrityError as exc:
         raise HTTPException(409, "a rerun of this commit was just requested") from exc
+
+
+class UsageDay(BaseModel):
+    day: date
+    reviews: int
+    findings_by_severity: dict[str, int]
+    findings_by_rule: dict[str, int]
+
+
+class Usage(BaseModel):
+    start: date  # both inclusive, UTC days
+    end: date
+    days: list[UsageDay]  # every day in the range, oldest first, zeros included
+    reviews: int
+    findings_by_severity: dict[str, int]
+    findings_by_rule: dict[str, int]
+
+
+@router.get("/usage")
+def usage(
+    user: SignedIn,
+    factory: SessionFactory,
+    window: Annotated[Literal["7d", "30d"], Query(alias="range")] = "7d",
+) -> Usage:
+    """Posted reviews and their findings per UTC day, over the user's own repositories only.
+    Counted from reviews and findings rather than usage_daily, whose per-installation totals
+    would include repositories the user cannot see (P4-04)."""
+    end = datetime.now(UTC).date()
+    start = end - timedelta(days=int(window[:-1]) - 1)
+    since = datetime.combine(start, datetime.min.time(), UTC)
+    mine = select(UserRepository.repository_id).where(UserRepository.user_id == user.id)
+    posted = (Review.status == "posted", Review.created_at >= since, Review.repository_id.in_(mine))
+    with session_scope(factory) as session:
+        # shortcut: groups rows in Python (portable across SQLite and Postgres); fine for 30
+        # days of a private app's reviews, move to GROUP BY if the counts get large.
+        review_times = list(session.scalars(select(Review.created_at).where(*posted)))
+        finding_rows = list(
+            session.execute(
+                select(Review.created_at, Finding.severity, Finding.rule_id)
+                .join(Finding, Finding.review_id == Review.id)
+                .where(*posted)
+            )
+        )
+    reviews = Counter(t.date() for t in review_times)
+    severity: dict[date, Counter[str]] = {}
+    rule: dict[date, Counter[str]] = {}
+    for created, finding_severity, rule_id in finding_rows:
+        severity.setdefault(created.date(), Counter())[finding_severity] += 1
+        rule.setdefault(created.date(), Counter())[rule_id] += 1
+    days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
+    return Usage(
+        start=start,
+        end=end,
+        days=[
+            UsageDay(
+                day=d,
+                reviews=reviews[d],
+                findings_by_severity=dict(severity.get(d, {})),
+                findings_by_rule=dict(rule.get(d, {})),
+            )
+            for d in days
+        ],
+        reviews=sum(reviews.values()),
+        findings_by_severity=dict(sum(severity.values(), Counter())),
+        findings_by_rule=dict(sum(rule.values(), Counter())),
+    )

@@ -56,6 +56,10 @@ At startup, reviews older than `REVIEW_RETENTION_DAYS` (server setting, default 
 
 All of them answer 404 for repositories the signed-in user cannot see.
 
+## Usage analytics (P4-06)
+
+`GET /usage?range=7d|30d` (default `7d`): posted reviews and their findings per UTC day, by severity and by rule, with every day in the range listed (zeros included) and totals. The range ends today and is inclusive. Only the signed-in user's repositories count; pending and failed reviews do not. It is counted from stored reviews and findings, which are kept for 90 days by default, longer than the largest range.
+
 ## Dashboard settings (P4-04)
 
 Settings saved in the dashboard (`PUT /repos/{id}/settings`) use the same keys and validation as the file (`redline.config.validate`); invalid settings are refused with every problem listed (422), and the body is limited to 64 KB. Only GitHub admins of the repository can change them; anyone who can see the repository can read them.
