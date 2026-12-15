@@ -1,6 +1,9 @@
+import json
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -67,3 +70,76 @@ def migrated_factory(
     yield sessionmaker(engine, expire_on_commit=False)
     engine.dispose()
     session_factory.cache_clear()
+
+
+SANDBOX = "Shayan-Bhowmik/redline-sandbox"
+BOT_SLUG = "redline-test"
+
+
+def thread_node(
+    path: str,
+    line: int | None,
+    rule: str,
+    *,
+    id: str = "T1",
+    author: str = BOT_SLUG,
+    resolved: bool = False,
+    outdated: bool | None = None,
+) -> dict[str, Any]:
+    """One `reviewThreads` node as GitHub's GraphQL API returns it."""
+    body = f"**{rule}** (high): text\n\n<!-- redline:{rule} -->"
+    return {
+        "id": id,
+        "isResolved": resolved,
+        "isOutdated": line is None if outdated is None else outdated,
+        "path": path,
+        "line": line,
+        "comments": {"nodes": [{"body": body, "author": {"login": author}}]},
+    }
+
+
+@dataclass
+class PullRequestState:
+    reviews: list[dict[str, Any]] = field(default_factory=list)
+    threads: list[dict[str, Any]] = field(default_factory=list)
+    resolved: list[str] = field(default_factory=list)  # thread IDs the app resolved
+    fail_resolve: bool = False
+
+
+@pytest.fixture
+def pr_state(
+    github: tuple[GitHubApp, respx.MockRouter], monkeypatch: pytest.MonkeyPatch
+) -> Callable[[int], PullRequestState]:
+    """Fakes a pull request's earlier reviews (REST) and review threads (GraphQL)."""
+    monkeypatch.setenv("GITHUB_APP_SLUG", BOT_SLUG)
+    _, router = github
+
+    def make(pr: int) -> PullRequestState:
+        state = PullRequestState()
+        router.get(f"{API_URL}/repos/{SANDBOX}/pulls/{pr}/reviews").mock(
+            side_effect=lambda request: httpx.Response(200, json=state.reviews)
+        )
+
+        def graphql(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            if "resolveReviewThread" in body["query"]:
+                if state.fail_resolve:
+                    return httpx.Response(
+                        200, json={"errors": [{"message": "Resource not accessible"}]}
+                    )
+                state.resolved.append(body["variables"]["id"])
+                return httpx.Response(
+                    200, json={"data": {"resolveReviewThread": {"thread": {"id": "x"}}}}
+                )
+            page = {
+                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                "nodes": state.threads,
+            }
+            return httpx.Response(
+                200, json={"data": {"repository": {"pullRequest": {"reviewThreads": page}}}}
+            )
+
+        router.post(f"{API_URL}/graphql").mock(side_effect=graphql)
+        return state
+
+    return make

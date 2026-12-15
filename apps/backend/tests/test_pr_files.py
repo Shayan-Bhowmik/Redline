@@ -1,12 +1,14 @@
 import base64
 import json
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 import respx
+from conftest import PullRequestState
 
 from redline.github_app import API_URL, GitHubApp
 from redline.pr_files import (
@@ -182,12 +184,14 @@ def test_unusable_content_skipped(github: tuple[GitHubApp, respx.MockRouter], bo
 
 def test_review_job_fetches_files_and_contents(
     github: tuple[GitHubApp, respx.MockRouter],
+    pr_state: Callable[[int], PullRequestState],
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     from redline import worker
 
     app, router = github
+    pr_state(7)
     monkeypatch.setattr(worker, "github", lambda: app)
     router.get(FILES_URL).mock(
         return_value=httpx.Response(
@@ -221,6 +225,7 @@ def test_review_job_fetches_files_and_contents(
     assert config.called  # settings come from the base commit, not the pull request
     # GHA007 (no permissions block, low) on the one added line; balanced shows low.
     assert (
-        "review found 1 findings (1 inline, 0 for the summary, 1 skipped files) "
+        "review found 1 findings (1 new inline, 0 already commented, 0 for the summary, 0 fixed, "
+        "1 skipped files) "
         "config=defaults preset=balanced" in caplog.text
     )
