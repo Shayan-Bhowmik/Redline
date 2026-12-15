@@ -1,0 +1,16 @@
+{
+  "name": "redline-dashboard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "api:generate": "openapi-typescript openapi.json -o src/lib/api/schema.d.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}
