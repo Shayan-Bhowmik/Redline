@@ -16,6 +16,7 @@ from redline.deliveries import delete_old_deliveries, record_delivery
 from redline.events import bot_login, review_job, skip_reason
 from redline.jobs import MAX_REVIEWS_PER_DAY, reviews_today
 from redline.signature import is_valid_signature
+from redline.store import delete_old_reviews
 from redline.worker import run_forever
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -32,6 +33,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     except Exception:
         # A cleanup failure must not stop the service from receiving webhooks.
         logger.exception("delivery cleanup failed")
+    try:
+        removed = await run_in_threadpool(delete_old_reviews, session_factory())
+        logger.info("deleted %d reviews past the retention window", removed)
+    except Exception:
+        logger.exception("review cleanup failed")
     # Daemon thread: pending and stuck jobs are picked up again after every restart.
     stop = threading.Event()
     worker = threading.Thread(

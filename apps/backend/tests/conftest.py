@@ -127,9 +127,12 @@ class PullRequestState:
 
 @pytest.fixture
 def pr_state(
-    github: tuple[GitHubApp, respx.MockRouter], monkeypatch: pytest.MonkeyPatch
+    github: tuple[GitHubApp, respx.MockRouter],
+    monkeypatch: pytest.MonkeyPatch,
+    migrated_factory: sessionmaker[Session],
 ) -> Callable[[int], PullRequestState]:
-    """Fakes a pull request's earlier reviews (REST) and review threads (GraphQL)."""
+    """Fakes a pull request's earlier reviews (REST) and review threads (GraphQL). Also gives
+    the worker an empty migrated database to save its reviews in."""
     monkeypatch.setenv("GITHUB_APP_SLUG", BOT_SLUG)
     _, router = github
 

@@ -219,7 +219,15 @@ def test_review_job_fetches_files_and_contents(
     )
     caplog.set_level(logging.INFO, logger="redline.worker")
     worker.review(
-        {"installation_id": 42, "repo": REPO, "pr_number": 7, "head_sha": SHA, "base_sha": "base"}
+        {
+            "installation_id": 42,
+            "repo": REPO,
+            "repo_id": 9001,
+            "account": "octo",
+            "pr_number": 7,
+            "head_sha": SHA,
+            "base_sha": "base",
+        }
     )
     assert "review fetched 2 files (1 without patch, 1 full texts)" in caplog.text
     assert config.called  # settings come from the base commit, not the pull request

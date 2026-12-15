@@ -131,7 +131,15 @@ def result(*findings: Finding) -> ReviewResult:
     return ReviewResult(list(findings), [], ActiveConfig(RepoConfig(), "defaults"), DIFFS)
 
 
-JOB = {"installation_id": 42, "repo": REPO, "pr_number": 9, "head_sha": "abc", "delivery_id": "d-7"}
+JOB = {
+    "installation_id": 42,
+    "repo": REPO,
+    "repo_id": 9001,
+    "account": "octo",
+    "pr_number": 9,
+    "head_sha": "abc",
+    "delivery_id": "d-7",
+}
 
 
 def sent(route: respx.Route, call: int = 0) -> dict[str, Any]:

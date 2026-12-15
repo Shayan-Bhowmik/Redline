@@ -36,6 +36,9 @@ def review_job(payload: dict[str, Any]) -> dict[str, Any] | None:
         job = {
             "installation_id": payload["installation"]["id"],
             "repo": payload["repository"]["full_name"],
+            "repo_id": payload["repository"]["id"],  # stable across renames
+            # The installation's account: pull_request payloads name it only as the owner.
+            "account": payload["repository"]["owner"]["login"],
             "pr_number": pull_request["number"],
             "head_sha": pull_request["head"]["sha"],
             "base_sha": pull_request["base"]["sha"],  # settings are read here, not from the PR

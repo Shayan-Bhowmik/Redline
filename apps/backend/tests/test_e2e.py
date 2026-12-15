@@ -23,7 +23,7 @@ from redline import worker
 from redline.db import session_scope
 from redline.github_app import API_URL, GitHubApp, make_http
 from redline.main import app as web
-from redline.models import Job
+from redline.models import Job, Review
 
 RECORDINGS = sorted((BACKEND / "tests" / "fixtures" / "e2e").glob("*.json"))
 SECRET = "test-webhook-secret"
@@ -84,7 +84,7 @@ def replay(
                 "action": "synchronize",
                 "sender": {"login": "octocat"},
                 "installation": {"id": 42},
-                "repository": {"full_name": repo},
+                "repository": {"full_name": repo, "id": 9001, "owner": {"login": "octo"}},
                 "pull_request": {
                     "draft": False,
                     "number": pr,
@@ -108,6 +108,9 @@ def replay(
         with session_scope(factory) as session:
             job = session.scalars(select(Job)).one()
             assert (job.status, job.last_error) == ("done", None)
+            stored = session.scalars(select(Review)).one()  # saved for the dashboard (P4-02)
+            assert (stored.status, stored.github_review_id) == ("posted", 1)
+            assert (stored.pr_number, stored.head_sha) == (pr, recording["head_sha"])
         assert posted.call_count == 1
         review: dict[str, Any] = json.loads(posted.calls.last.request.content)
         return review

@@ -68,8 +68,9 @@ def post_review(
     commented: int = 0,
     fixed: Sequence[tuple[str, str]] = (),
     hidden: int = 0,
-) -> None:
-    """Post one COMMENT review on the head commit, with only new inline comments.
+) -> int | None:
+    """Post one COMMENT review on the head commit, with only new inline comments. Returns
+    GitHub's ID of the posted review.
 
     `commented` counts findings that already have a comment; `fixed` is (rule, path) of
     earlier comments whose finding is gone, listed so the author sees what was resolved.
@@ -81,7 +82,7 @@ def post_review(
     path = f"/repos/{job['repo']}/pulls/{job['pr_number']}/reviews"
     review = {"commit_id": job["head_sha"], "event": "COMMENT"}
     try:
-        app.post(
+        posted = app.post(
             path,
             token,
             {
@@ -99,7 +100,7 @@ def post_review(
                 "comments": [comment_payload(f) for f in inline],
             },
         )
-        return
+        return _id(posted)
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code != 422 or not inline:
             raise
@@ -124,7 +125,11 @@ def post_review(
         fixed=fixed,
         hidden=hidden,
     )
-    app.post(path, token, {**review, "body": body})
+    return _id(app.post(path, token, {**review, "body": body}))
+
+
+def _id(posted: Any) -> int | None:
+    return posted.get("id") if isinstance(posted, dict) else None
 
 
 def _reason(response: httpx.Response) -> str:

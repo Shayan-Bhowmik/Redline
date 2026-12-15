@@ -155,7 +155,15 @@ def test_5000_line_pull_request_completes_within_limits(
 
     start = time.perf_counter()
     worker.review(
-        {"installation_id": 42, "repo": SANDBOX, "pr_number": 5, "head_sha": "h", "base_sha": "b"}
+        {
+            "installation_id": 42,
+            "repo": SANDBOX,
+            "repo_id": 9001,
+            "account": "octo",
+            "pr_number": 5,
+            "head_sha": "h",
+            "base_sha": "b",
+        }
     )
     elapsed = time.perf_counter() - start
 

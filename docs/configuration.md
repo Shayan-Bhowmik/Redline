@@ -42,6 +42,12 @@ These are built in, not settings; every skipped file is listed with its reason i
 - At most **50** findings are shown per review, most severe first; the summary counts the rest and still lists every rule triggered.
 - At most **30** reviews per repository per day (24 hours); later pushes that day are not reviewed (logged by the webhook).
 
+## Stored review history (FR-33)
+
+Each posted review is saved with all its findings (messages are redacted by the analyzers, FR-19) and added to the installation's daily usage counters. A review of the same commit is saved only once, so a retried job never counts twice.
+
+At startup, reviews older than `REVIEW_RETENTION_DAYS` (server setting, default **90** days, at least 1) are deleted together with their findings, to stay inside the free database's 500 MB. Daily usage counters are kept: one small row per installation per day.
+
 ## Dashboard settings (Phase 4)
 
 Settings saved in the dashboard use the same schema and validation (`redline.config.validate`). When both exist, a key set in `.redline.yml` wins over the dashboard (owner decision 2026-12-14), so configuration in the repository stays reviewable in pull requests.
