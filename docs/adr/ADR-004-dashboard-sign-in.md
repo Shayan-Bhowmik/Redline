@@ -46,4 +46,6 @@ A token in memory can still be read by script running on the dashboard page. XSS
 
 **Reloads:** reloading the dashboard loses the token, and the user signs in again. This is accepted for a personal dashboard.
 
+**Dashboard side (P5-03):** the token lives in a module variable (`apps/dashboard/src/lib/session.ts`) and is dropped 30 seconds before it expires. Pages under `/app` redirect to `/login` without it. The only thing kept in `sessionStorage` is the path to return to after sign-in, which is checked to be an `/app` path so it cannot send the user to another site. The callback page removes the one-time code from the address bar and sends it once.
+
 **Ticket:** P4-03. The settings are in [security-config.md](../security-config.md).

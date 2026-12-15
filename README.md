@@ -55,8 +55,14 @@ npm ci
 npm run dev        # http://localhost:3000
 npm run lint
 npm run typecheck
+npm test           # Vitest unit tests
 npm run build      # static site in out/
 ```
+
+The API address is fixed at build time: copy `apps/dashboard/.env.example` to `apps/dashboard/.env.local` and set `NEXT_PUBLIC_API_URL` (default `http://localhost:8000`). The API must list the dashboard origin in `CORS_ALLOWED_ORIGINS` and point `DASHBOARD_URL` at it.
+
+- **Sign-in and sessions** (ADR-004): `/login` sends the browser to the API's GitHub sign-in, `/auth/callback` swaps the one-time code for a 1-hour token, and pages under `/app` redirect to `/login` without one. The token is kept in memory only (`src/lib/session.ts`), so a reload or an expired token means signing in again; a 401 from the API ends the session.
+- **Waking the server** (FR-29): every API call goes through `src/lib/api/resilient-fetch.ts`, which gives each attempt 15 s and retries network errors, timeouts and 502/503/504 with backoff for up to 90 s while Render's free service starts. A request still pending after 2.5 s, or one that needed a retry, shows the "Waking the server" banner instead of an error.
 
 - **Design tokens** live in `src/app/globals.css` (`--rl-*` variables, from [docs/design-direction.md](docs/design-direction.md)). Components use them through Tailwind classes such as `bg-surface`, `text-brand` and `rounded-card`, so changing one token restyles every place that uses it.
 - **Fonts** are self-hosted. Inter and JetBrains Mono come from npm (`@fontsource-variable`). Satoshi is fetched from Fontshare by `scripts/fetch-fonts.mjs` before `dev` and `build`, checked against a pinned SHA-256, and git-ignored: its licence (ITF Free Font License) allows using it on our site but not redistributing the file through a public repository.

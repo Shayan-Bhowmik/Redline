@@ -94,7 +94,7 @@ jobs:
         run: npm run typecheck
 
   dashboard:
-    name: Dashboard (lint, types, static build)
+    name: Dashboard (lint, types, tests, static build)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -117,6 +117,9 @@ jobs:
       - name: Type check
         working-directory: apps/dashboard
         run: npm run typecheck
+      - name: Unit tests
+        working-directory: apps/dashboard
+        run: npm test
       # prebuild fetches Satoshi (pinned SHA-256); the build fails if the export is not static.
       - name: Static export build
         working-directory: apps/dashboard

@@ -1,5 +1,7 @@
+import Link from "next/link";
+
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 
 // Placeholder home page built only from design tokens and base components.
 // The real landing page (smoke hero, sections) is ticket P5-09.
@@ -17,7 +19,9 @@ export default function Home() {
         Redline reads the changed lines of every pull request and comments right where the problem is.
       </p>
       <div className="mt-11 flex w-full flex-col gap-3.5 sm:w-auto sm:flex-row sm:gap-5">
-        <Button>Sign in with GitHub</Button>
+        <Link href="/app" className={buttonVariants()}>
+          Open the dashboard
+        </Link>
         <Button variant="outline">See a review</Button>
       </div>
 
