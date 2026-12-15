@@ -221,6 +221,6 @@ def test_review_job_fetches_files_and_contents(
     assert config.called  # settings come from the base commit, not the pull request
     # GHA007 (no permissions block, low) on the one added line; balanced shows low.
     assert (
-        "review found 1 findings (1 inline, 0 for the summary, 0 ignored files) "
+        "review found 1 findings (1 inline, 0 for the summary, 1 skipped files) "
         "config=defaults preset=balanced" in caplog.text
     )

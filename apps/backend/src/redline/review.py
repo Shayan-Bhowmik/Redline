@@ -20,7 +20,7 @@ logger = logging.getLogger("redline.review")
 @dataclass(frozen=True)
 class ReviewResult:
     findings: list[Finding]
-    ignored: list[str]  # paths skipped by the `ignore` setting
+    skipped: list[tuple[str, str]]  # (path, reason) for changed files not analyzed
     config: ActiveConfig  # shown in the summary, with any problems (FR-18, FR-22)
     diffs: Mapping[str, FileDiff]  # parsed patches, to place findings as comments
 
@@ -44,18 +44,22 @@ def analyze_pull_request(
     registry, settings = registry_for(config), config.config.rule_settings()
     found: list[Finding] = []
     diffs: dict[str, FileDiff] = {}
-    ignored: list[str] = []
+    skipped: list[tuple[str, str]] = []
     for changed in files:
         path = changed.filename
-        if changed.status == "removed" or changed.patch is None:
+        if changed.status == "removed":
             continue  # nothing added to comment on
         if config.config.is_ignored(path):
-            ignored.append(path)
+            skipped.append((path, "ignored by settings"))
+            continue
+        if changed.patch is None:
+            skipped.append((path, "no diff from GitHub (binary, too large or only renamed)"))
             continue
         try:
             diffs[path] = parse_patch(changed.patch)
         except DiffError as exc:
             logger.warning("unreadable patch for %s: %s", path, exc)
+            skipped.append((path, "diff could not be read"))
             continue
         found += registry.run(SourceFile(path, changed.patch, contents.get(path)), settings)
-    return ReviewResult(changed_line_findings(found, diffs), ignored, config, diffs)
+    return ReviewResult(changed_line_findings(found, diffs), skipped, config, diffs)

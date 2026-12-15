@@ -83,7 +83,7 @@ def test_each_setting_changes_the_findings(config: str, expected: set[str]) -> N
 
 def test_ignored_paths_are_skipped_and_listed() -> None:
     result = review("preset: strict\nrequired_tags: [Owner]\nignore: ['**/generated/**']")
-    assert result.ignored == ["infra/generated/main.tf"]
+    assert result.skipped == [("infra/generated/main.tf", "ignored by settings")]
     assert rules(result) == DEFAULT_RULES
 
 
