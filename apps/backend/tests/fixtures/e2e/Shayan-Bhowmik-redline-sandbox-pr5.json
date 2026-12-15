@@ -1,0 +1,104 @@
+{
+  "repo": "Shayan-Bhowmik/redline-sandbox",
+  "pr": 5,
+  "head_sha": "a46de0eb31c79b1230796937a17fa6fbdaa4bb3a",
+  "base_sha": "05570d33729c81bc625a965bff9e8def2a9e94ef",
+  "responses": {
+    "/repos/Shayan-Bhowmik/redline-sandbox/pulls/5/files?per_page=100": {
+      "status": 200,
+      "link": null,
+      "json": [
+        {
+          "filename": "app/Dockerfile",
+          "status": "added",
+          "additions": 5,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,5 @@\n+FROM python:latest\n+WORKDIR /app\n+RUN curl -fsSL https://example.com/install.sh | sh\n+COPY . .\n+CMD [\"python\", \"main.py\"]"
+        },
+        {
+          "filename": "infra/network.tf",
+          "status": "added",
+          "additions": 27,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,27 @@\n+terraform {\n+  required_providers {\n+    aws = {\n+      source = \"hashicorp/aws\"\n+    }\n+  }\n+}\n+\n+resource \"aws_security_group\" \"bastion\" {\n+  name = \"bastion\"\n+\n+  ingress {\n+    from_port   = 22\n+    to_port     = 22\n+    protocol    = \"tcp\"\n+    cidr_blocks = [\"0.0.0.0/0\"]\n+  }\n+}\n+\n+resource \"aws_db_instance\" \"orders\" {\n+  identifier          = \"orders\"\n+  engine              = \"postgres\"\n+  instance_class      = \"db.t3.micro\"\n+  allocated_storage   = 20\n+  publicly_accessible = true\n+  storage_encrypted   = true\n+}"
+        },
+        {
+          "filename": "yarn.lock",
+          "status": "added",
+          "additions": 5,
+          "deletions": 0,
+          "patch": "@@ -0,0 +1,5 @@\n+# yarn lockfile v1\n+\n+\n+left-pad@1.3.0:\n+  version \"1.3.0\""
+        }
+      ]
+    },
+    "/repos/Shayan-Bhowmik/redline-sandbox/contents/.redline.yml?ref=05570d33729c81bc625a965bff9e8def2a9e94ef": {
+      "status": 404,
+      "link": null,
+      "json": {
+        "message": "Not Found",
+        "status": "404"
+      }
+    },
+    "/repos/Shayan-Bhowmik/redline-sandbox/contents/app/Dockerfile?ref=a46de0eb31c79b1230796937a17fa6fbdaa4bb3a": {
+      "status": 200,
+      "link": null,
+      "json": {
+        "size": 118,
+        "type": "file",
+        "content": "RlJPTSBweXRob246bGF0ZXN0CldPUktESVIgL2FwcApSVU4gY3VybCAtZnNT\nTCBodHRwczovL2V4YW1wbGUuY29tL2luc3RhbGwuc2ggfCBzaApDT1BZIC4g\nLgpDTUQgWyJweXRob24iLCAibWFpbi5weSJdCg==\n",
+        "encoding": "base64"
+      }
+    },
+    "/repos/Shayan-Bhowmik/redline-sandbox/contents/infra/network.tf?ref=a46de0eb31c79b1230796937a17fa6fbdaa4bb3a": {
+      "status": 200,
+      "link": null,
+      "json": {
+        "size": 501,
+        "type": "file",
+        "content": "dGVycmFmb3JtIHsKICByZXF1aXJlZF9wcm92aWRlcnMgewogICAgYXdzID0g\newogICAgICBzb3VyY2UgPSAiaGFzaGljb3JwL2F3cyIKICAgIH0KICB9Cn0K\nCnJlc291cmNlICJhd3Nfc2VjdXJpdHlfZ3JvdXAiICJiYXN0aW9uIiB7CiAg\nbmFtZSA9ICJiYXN0aW9uIgoKICBpbmdyZXNzIHsKICAgIGZyb21fcG9ydCAg\nID0gMjIKICAgIHRvX3BvcnQgICAgID0gMjIKICAgIHByb3RvY29sICAgID0g\nInRjcCIKICAgIGNpZHJfYmxvY2tzID0gWyIwLjAuMC4wLzAiXQogIH0KfQoK\ncmVzb3VyY2UgImF3c19kYl9pbnN0YW5jZSIgIm9yZGVycyIgewogIGlkZW50\naWZpZXIgICAgICAgICAgPSAib3JkZXJzIgogIGVuZ2luZSAgICAgICAgICAg\nICAgPSAicG9zdGdyZXMiCiAgaW5zdGFuY2VfY2xhc3MgICAgICA9ICJkYi50\nMy5taWNybyIKICBhbGxvY2F0ZWRfc3RvcmFnZSAgID0gMjAKICBwdWJsaWNs\neV9hY2Nlc3NpYmxlID0gdHJ1ZQogIHN0b3JhZ2VfZW5jcnlwdGVkICAgPSB0\ncnVlCn0K\n",
+        "encoding": "base64"
+      }
+    }
+  },
+  "review": {
+    "body": "## Redline review\n\n**6 issue(s)** on the changed lines: 6 as inline comments, 0 listed below.\n\n| Severity | Issues |\n|---|---:|\n| Critical | 1 |\n| High | 1 |\n| Medium | 2 |\n| Low | 2 |\n\n**Rules triggered:** `TF001` \u00d7 1, `TF003` \u00d7 1, `DKR001` \u00d7 1, `DKR003` \u00d7 1, `DKR002` \u00d7 1, `TF005` \u00d7 1\n\n<details><summary>Skipped files (1)</summary>\n\n- `yarn.lock`: lockfile\n\n</details>\n\n<details><summary>Settings used</summary>\n\n- Source: built-in defaults\n- Preset: `balanced`, showing low severity and above\n\n</details>",
+    "comments": [
+      {
+        "path": "app/Dockerfile",
+        "line": 1,
+        "side": "RIGHT",
+        "body": "**DKR001** (medium): The final stage sets no `USER`, so the container runs as root.\n\nCreate an unprivileged user and add `USER <name>` before the entrypoint.\n\n<!-- redline:DKR001 -->"
+      },
+      {
+        "path": "app/Dockerfile",
+        "line": 1,
+        "side": "RIGHT",
+        "body": "**DKR002** (low): Base image `python:latest` uses `:latest`.\n\nPin a version tag, or better a digest (`image:1.2.3@sha256:...`).\n\n<!-- redline:DKR002 -->"
+      },
+      {
+        "path": "app/Dockerfile",
+        "line": 3,
+        "side": "RIGHT",
+        "body": "**DKR003** (medium): A downloaded script is piped straight into a shell.\n\nDownload the script, verify its checksum or signature, then run it.\n\n<!-- redline:DKR003 -->"
+      },
+      {
+        "path": "infra/network.tf",
+        "line": 3,
+        "side": "RIGHT",
+        "body": "**TF005** (low): Provider `aws` has no version constraint.\n\nAdd `version = \"~> X.Y\"` so upgrades are deliberate.\n\n<!-- redline:TF005 -->"
+      },
+      {
+        "path": "infra/network.tf",
+        "line": 16,
+        "side": "RIGHT",
+        "body": "**TF001** (critical): Ingress from the whole internet on SSH (22).\n\nAllow only known address ranges, or reach the host through a VPN, bastion or AWS Systems Manager.\n\n<!-- redline:TF001 -->"
+      },
+      {
+        "path": "infra/network.tf",
+        "line": 25,
+        "side": "RIGHT",
+        "body": "**TF003** (high): Database is reachable from the internet (`publicly_accessible = true`).\n\nKeep databases in private subnets.\n\n<!-- redline:TF003 -->"
+      }
+    ]
+  }
+}
