@@ -1,18 +1,14 @@
 import base64
 import json
 import logging
-from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 import respx
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 
-from redline.github_app import API_URL, GitHubApp, make_http
+from redline.github_app import API_URL, GitHubApp
 from redline.pr_files import (
     MAX_CONTENT_BYTES,
     MAX_FILES,
@@ -24,32 +20,10 @@ from redline.pr_files import (
 FIXTURES = Path(__file__).parent / "fixtures" / "github"
 REPO = "Shayan-Bhowmik/redline-sandbox"
 FILES_URL = f"{API_URL}/repos/{REPO}/pulls/7/files"
-TOKEN_URL = f"{API_URL}/app/installations/42/access_tokens"
 
 
 def fixture(name: str) -> Any:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
-
-
-@pytest.fixture(scope="module")
-def private_key() -> str:
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    return key.private_bytes(
-        serialization.Encoding.PEM,
-        serialization.PrivateFormat.TraditionalOpenSSL,
-        serialization.NoEncryption(),
-    ).decode()
-
-
-@pytest.fixture
-def github(private_key: str) -> Iterator[tuple[GitHubApp, respx.MockRouter]]:
-    """The app wired to a respx router; any request without a matching route fails the test."""
-    expires = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
-    with respx.mock(assert_all_mocked=True) as router, make_http() as http:
-        router.post(TOKEN_URL).mock(
-            return_value=httpx.Response(201, json={"token": "ghs_test", "expires_at": expires})
-        )
-        yield GitHubApp("Iv23liTEST", private_key, http), router
 
 
 def mock_two_pages(router: respx.MockRouter) -> respx.Route:
@@ -243,6 +217,7 @@ def test_review_job_fetches_files_and_contents(
     assert "review fetched 2 files (1 without patch, 1 full texts)" in caplog.text
     assert config.called  # settings come from the base commit, not the pull request
     # GHA007 (no permissions block, low) on the one added line; balanced shows low.
-    assert "review found 1 findings (0 ignored files) config=defaults preset=balanced" in (
-        caplog.text
+    assert (
+        "review found 1 findings (1 inline, 0 for the summary, 0 ignored files) "
+        "config=defaults preset=balanced" in caplog.text
     )
