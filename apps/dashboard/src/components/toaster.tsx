@@ -23,7 +23,7 @@ function Message({ text, error }: { text: string; error: boolean }) {
     <div className="glass pointer-events-auto flex max-w-[420px] items-start gap-3 rounded-tile border border-border py-3 pr-2 pl-4 shadow-card motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2">
       <Icon aria-hidden className={cn("mt-0.5 size-[18px] shrink-0", error ? "text-sev-critical" : "text-ok")} />
       <p className="flex-1 py-px">{text}</p>
-      <button type="button" onClick={dismissToast} aria-label="Dismiss" className="-my-1 grid size-8 shrink-0 place-items-center rounded-btn text-muted-foreground hover:bg-surface-2 hover:text-foreground">
+      <button type="button" onClick={dismissToast} aria-label="Dismiss" className="relative -my-1 grid size-8 shrink-0 place-items-center rounded-btn before:absolute before:-inset-1.5 text-muted-foreground hover:bg-surface-2 hover:text-foreground">
         <X aria-hidden className="size-4" />
       </button>
     </div>

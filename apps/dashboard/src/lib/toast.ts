@@ -7,11 +7,12 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
 
-export function toast(kind: Toast["kind"], text: string, ms = 5000): void {
+/** Success fades after 5 s; an error stays until dismissed or replaced, so it cannot be missed. */
+export function toast(kind: Toast["kind"], text: string): void {
   clearTimeout(timer);
   current = { id: nextId++, kind, text };
   emit();
-  timer = setTimeout(dismissToast, ms);
+  if (kind === "success") timer = setTimeout(dismissToast, 5000);
 }
 
 export function dismissToast(): void {
