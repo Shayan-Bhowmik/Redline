@@ -187,6 +187,37 @@
   }
 }
 
+/* Landing motion (design direction, section 7), first load only and none with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  /* Headline words rise 14 px and un-blur from 6 px, 70 ms apart. */
+  .word-in {
+    display: inline-block;
+    animation: word-in 0.9s var(--rl-ease-out) both;
+    animation-delay: calc(var(--i) * 70ms);
+  }
+  /* Sections fade up 24 px as they enter the viewport; no script, skipped where unsupported. */
+  @supports (animation-timeline: view()) {
+    .fade-up {
+      animation: fade-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+}
+@keyframes word-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(6px);
+  }
+}
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
