@@ -1,0 +1,50 @@
+# Local stack: Postgres + migrations + the Redline API (P6-02).
+#   up:    docker compose up --build        (add -d to run in the background)
+#   down:  docker compose down              (add -v to also delete the database)
+# Settings and local secrets come from .env next to this file (copy .env.example; never commit .env).
+# Local only: Postgres is not published to the host and the API listens on 127.0.0.1.
+
+name: redline
+
+services:
+  db:
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67 # same pin as CI
+    environment:
+      POSTGRES_USER: redline
+      POSTGRES_DB: redline
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example)}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U redline -d redline"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Runs once per `up`, after Postgres is ready; the API waits for it to succeed.
+  migrate:
+    build: ./apps/backend
+    image: redline-api:local
+    command: ["alembic", "upgrade", "head"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://redline:${POSTGRES_PASSWORD}@db:5432/redline
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    image: redline-api:local
+    env_file: .env
+    environment:
+      # Overrides the SQLite URL in .env; letters and digits only in the password (it sits in a URL).
+      DATABASE_URL: postgresql://redline:${POSTGRES_PASSWORD}@db:5432/redline
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  pgdata:

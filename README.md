@@ -58,6 +58,19 @@ docker run --rm -e DATABASE_URL=... redline-api alembic upgrade head            
 
 Size: 302 MB as `docker image ls` reports it (the base image is 177 MB on the same measure, the app's venv 96 MB), about 67 MiB compressed.
 
+### Local stack with Postgres (P6-02)
+
+`compose.yaml` at the repository root runs Postgres 17, then the migrations, then the API, all from the backend image above. Settings and local secrets come from `.env` (copy `.env.example`; set `POSTGRES_PASSWORD`, letters and digits only). Compose builds `DATABASE_URL` itself, so the SQLite value in `.env` is ignored inside the stack. Postgres is not published to your machine, and the API listens on `http://127.0.0.1:8000`, the same address as `uv run uvicorn`, so the dashboard and the webhook tunnel work unchanged. Stop any local uvicorn on port 8000 first.
+
+```bash
+docker compose up --build        # one command up: Postgres, migrations, API (add -d for the background)
+docker compose down              # one command down; the database is kept in the redline_pgdata volume
+docker compose down -v           # down and delete the database
+docker compose logs -f api       # follow the API log
+```
+
+`migrate` runs `alembic upgrade head` on every `up` and exits; the API starts only if it succeeded.
+
 ### Dashboard
 
 `apps/dashboard` is a Next.js app (TypeScript, Tailwind CSS v4, shadcn/ui) built as a static export: `npm run build` writes plain HTML, CSS and JS to `apps/dashboard/out/`, with no server.
