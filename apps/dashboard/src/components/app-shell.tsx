@@ -1,5 +1,5 @@
 "use client";
-import { FolderGit2, LayoutGrid } from "lucide-react";
+import { FolderGit2, History, LayoutGrid } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback } from "react";
@@ -12,10 +12,11 @@ import { endSession } from "@/lib/session";
 import { must, useLoad } from "@/lib/use-load";
 import { cn } from "@/lib/utils";
 
-// Pages are added here as their tickets land (Reviews P5-06, Analytics P5-08).
+// Pages are added here as their tickets land (Analytics P5-08).
 const NAV = [
   { href: "/app/", label: "Overview", icon: LayoutGrid },
   { href: "/app/repos/", label: "Repositories", icon: FolderGit2 },
+  { href: "/app/reviews/", label: "Reviews", icon: History },
 ];
 
 /** Overview matches only itself; other sections also match their sub-pages. */
@@ -47,11 +48,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative flex h-11 items-center gap-3 rounded-[12px] border border-transparent px-3.5 text-muted-foreground hover:text-foreground lg:mb-1",
+                  "relative flex h-11 flex-1 items-center justify-center gap-3 rounded-[12px] border border-transparent px-2 text-muted-foreground hover:text-foreground sm:flex-none sm:px-3.5 lg:mb-1 lg:justify-start",
                   active && "border-border bg-surface-2 text-foreground before:absolute before:top-3 before:bottom-3 before:-left-px before:w-[3px] before:rounded-full before:bg-brand",
                 )}
               >
-                <Icon aria-hidden className="size-[18px]" />
+                <Icon aria-hidden className="hidden size-[18px] sm:block" />
                 {label}
               </Link>
             );

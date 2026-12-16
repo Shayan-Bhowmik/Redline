@@ -143,12 +143,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Reviews
-         * @description Newest first. The cursor is the last row's (created_at, id), so rows added meanwhile
-         *     never shift a page: nothing is repeated or skipped.
-         */
+        /** List Reviews */
         get: operations["list_reviews_repos__repo_id__reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List All Reviews
+         * @description Reviews in every repository the user can see (P5-06), with the same cursor. All filters
+         *     combine; `severity` keeps reviews with at least one finding of exactly that severity. A
+         *     repository the user cannot see gives an empty page, like one without reviews.
+         */
+        get: operations["list_all_reviews_reviews_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -741,6 +759,43 @@ export interface operations {
             path: {
                 repo_id: number;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_all_reviews_reviews_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                repo_id?: number | null;
+                status?: ("pending" | "posted" | "failed") | null;
+                severity?: components["schemas"]["Severity"] | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
