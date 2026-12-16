@@ -45,9 +45,10 @@ def usage(factory: sessionmaker[Session]) -> list[tuple[int, dict[str, int]]]:
 
 
 def test_review_saved_with_findings_and_counts(migrated_factory: sessionmaker[Session]) -> None:
-    assert save_review(JOB, FINDINGS, 555, 1234, migrated_factory, NOW)
+    assert save_review(JOB, FINDINGS, 555, 1234, migrated_factory, NOW, summary="## Redline")
     with session_scope(migrated_factory) as session:
         review = session.scalars(select(Review)).one()
+        assert review.summary == "## Redline"
         repo = session.get_one(Repository, review.repository_id)
         installation = session.get_one(Installation, repo.installation_id)
         findings = session.scalars(select(Finding).order_by(Finding.id)).all()

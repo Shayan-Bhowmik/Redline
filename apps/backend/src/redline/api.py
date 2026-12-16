@@ -10,16 +10,21 @@ import json
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Select, func, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from redline import worker
+from redline.analyzers.secrets import mask_secrets
 from redline.auth import current_user
 from redline.config import MAX_CONFIG_BYTES, validate
 from redline.db import session_factory, session_scope
+from redline.github_app import GitHubApp
 from redline.jobs import MAX_REVIEWS_PER_DAY, reviews_today
 from redline.models import (
     Finding,
@@ -31,6 +36,7 @@ from redline.models import (
     UserInstallation,
     UserRepository,
 )
+from redline.pr_files import decode_file
 from redline.rules import RULES, FileType, Severity
 
 router = APIRouter()
@@ -164,7 +170,17 @@ class FindingOut(BaseModel):
 
 class ReviewDetail(ReviewOut):
     full_name: str
+    summary: str | None  # the posted summary (Markdown); None for older or unposted reviews
     findings: list[FindingOut]
+
+
+class FindingContext(BaseModel):
+    finding_id: int
+    start_line: int  # number of the first line in `lines`
+    lines: list[str]  # secrets masked
+
+
+CONTEXT_LINES = 3  # shown above and below the finding's line
 
 
 def _out(review: Review) -> dict[str, Any]:
@@ -287,6 +303,7 @@ def review_detail(review_id: ReviewId, user: SignedIn, factory: SessionFactory) 
         return ReviewDetail(
             **_out(review),
             full_name=repo.full_name,
+            summary=review.summary,
             findings=[
                 FindingOut(
                     id=f.id,
@@ -301,6 +318,68 @@ def review_detail(review_id: ReviewId, user: SignedIn, factory: SessionFactory) 
                 for f in findings
             ],
         )
+
+
+@router.get("/reviews/{review_id}/context")
+def review_context(
+    review_id: ReviewId, user: SignedIn, factory: SessionFactory
+) -> list[FindingContext]:
+    """Code around each finding, read from GitHub at the reviewed commit and never stored.
+    Findings without a line, or whose file is gone or too large, have no entry."""
+    with session_scope(factory) as session:
+        review, repo, _ = _own_review(session, user, review_id)
+        installation = session.get_one(Installation, repo.installation_id)
+        found = [
+            (f.id, f.file, f.line)
+            for f in session.scalars(
+                select(Finding).where(Finding.review_id == review.id).order_by(Finding.id)
+            )
+            if f.line
+        ]
+        ref, name, github_id = review.head_sha, repo.full_name, installation.github_installation_id
+    if not found:
+        return []
+    app = worker.github()
+    files: dict[str, list[str] | None] = {}
+    contexts: list[FindingContext] = []
+    try:
+        token = app.installation_token(github_id)
+        # shortcut: one GitHub request per file with findings, on every view; cache by
+        # (repo, sha, path) if reviews with many files make the page slow.
+        for finding_id, path, line in found:
+            if path not in files:
+                files[path] = _file_lines(app, token, name, path, ref)
+            lines = files[path]
+            if lines is None or line > len(lines):
+                continue
+            start = max(1, line - CONTEXT_LINES)
+            shown = lines[start - 1 : line + CONTEXT_LINES]
+            contexts.append(
+                FindingContext(
+                    finding_id=finding_id,
+                    start_line=start,
+                    lines=[mask_secrets(text) for text in shown],
+                )
+            )
+    except httpx.HTTPError as exc:
+        # Not 502-504: the dashboard retries those as Render waking up, for up to a minute.
+        raise HTTPException(424, "could not read the code from GitHub") from exc
+    return contexts
+
+
+def _file_lines(
+    app: GitHubApp, token: str, repo_full_name: str, path: str, ref: str
+) -> list[str] | None:
+    try:
+        data = app.get(
+            f"/repos/{repo_full_name}/contents/{quote(path, safe='/')}", token, params={"ref": ref}
+        )
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:  # file or commit gone (deleted, force-pushed)
+            return None
+        raise
+    text = decode_file(data)
+    return None if text is None else text.splitlines()
 
 
 @router.post("/reviews/{review_id}/rerun", status_code=202)

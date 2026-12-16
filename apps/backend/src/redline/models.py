@@ -133,6 +133,9 @@ class Review(Base):
     counts: Mapped[dict[str, int]] = mapped_column(JSON, default=dict)  # findings by severity
     duration_ms: Mapped[int | None] = mapped_column(Integer)
     github_review_id: Mapped[int | None] = mapped_column(BigInteger)
+    # The summary body posted to GitHub (P5-07); messages in it are already redacted. None for
+    # reviews stored before it was kept, and for pending or failed ones.
+    summary: Mapped[str | None] = mapped_column(Text)
     # Indexed for the retention cleanup, which deletes by age across all repositories.
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 

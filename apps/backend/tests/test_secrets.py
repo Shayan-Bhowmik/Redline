@@ -13,7 +13,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from redline.analysis import Finding, Registry, RuleSettings, SourceFile, changed_line_findings
-from redline.analyzers.secrets import SecretsAnalyzer, entropy
+from redline.analyzers.secrets import SecretsAnalyzer, entropy, mask_secrets
 from redline.diff import parse_patch
 
 RNG = random.Random(20261214)  # noqa: S311 - repeatable test data, not crypto
@@ -168,3 +168,31 @@ def test_redaction_property(value: str) -> None:
 @given(text=st.text(max_size=300))
 def test_any_text_never_crashes(text: str) -> None:
     scan(added("x.txt", text.replace("\n", " ").replace("\r", " ")))
+
+
+@pytest.mark.parametrize(
+    ("line", "kept", "masked"),
+    [
+        ('  key = "AKIA' + 'Q7RZ3MX8KW2PL5NB"', "key = ", "Q7RZ3MX8"),
+        ("token: ghp_" + "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3z5A", "token: ", "kL1mN3pQ"),
+        ('password = "kX9#mP2$' + 'qL7!wR4zT8"', "password = ", "qL7!wR4z"),
+        # A private key body: "/" splits it into pieces too short to look secret on their own.
+        ("MIIEvQIBADAN/gkqhkiG9w0BAQ/EFAASCBKcwgg/SjAgEAAoIBAQ/C7", "", "gkqhkiG9"),
+    ],
+)
+def test_mask_secrets_hides_values(line: str, kept: str, masked: str) -> None:
+    shown = mask_secrets(line)
+    assert kept in shown and masked not in shown and "characters)" in shown
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'resource "aws_iam_role_policy_attachment" "x" {',
+        '  instance_type = "t3.micro"',
+        "FROM python:3.12-slim",
+        "password = var.db_password",
+    ],
+)
+def test_mask_secrets_keeps_ordinary_code(line: str) -> None:
+    assert mask_secrets(line) == line

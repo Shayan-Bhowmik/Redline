@@ -69,6 +69,31 @@ def looks_secret(value: str, quoted: bool) -> bool:
     )
 
 
+# For code shown in the dashboard: long values with letters and digits (keys, tokens, hashes),
+# and whole base64 lines (the body of a private key).
+TOKEN = re.compile(rf"[\w+=.\-]{{{MIN_LENGTH},}}")
+BASE64_LINE = re.compile(r"\s*[A-Za-z0-9+/]{40,}={0,2}\s*")
+
+
+def mask_secrets(line: str) -> str:
+    """A line of code safe to show: values the analyzer flags, any other long high-entropy value
+    with letters and digits, and base64 lines are redacted. Errs toward masking (hashes too)."""
+    if BASE64_LINE.fullmatch(line):
+        return redact(line.strip())
+    for match in ASSIGNMENT.finditer(line):
+        value = match[2] or match[3] or match[4] or ""
+        if looks_secret(value, quoted=match[4] is None):
+            line = line.replace(value, redact(value))
+
+    def token(match: re.Match[str]) -> str:
+        value = match[0]
+        mixed = any(c.isdigit() for c in value) and any(c.isalpha() for c in value)
+        risky = mixed and entropy(value) >= MIN_ENTROPY and not is_placeholder(value)
+        return redact(value) if risky else value
+
+    return TOKEN.sub(token, line)
+
+
 class SecretsAnalyzer:
     name = "secrets"
     rules = frozenset({"SEC001", "SEC002", "SEC003", "SEC004"})

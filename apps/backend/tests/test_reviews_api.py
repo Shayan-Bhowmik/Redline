@@ -5,6 +5,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
 import pytest
 import respx
 from conftest import BOT_SLUG, PullRequestState
@@ -12,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 from test_api import make_user, repo, repo_id
 from test_auth import bearer, client, env  # noqa: F401  (env: autouse fixture)
-from test_comments import JOB, REPO, REVIEWS, mock_pull_request
+from test_comments import JOB, REPO, REVIEWS, contents_response, mock_pull_request
 
 from redline import worker
 from redline.db import session_scope
@@ -146,6 +147,100 @@ def test_detail_has_findings(
     assert [(f["file"], f["line"], f["rule_id"]) for f in body["findings"]] == [
         ("main.tf", 3, "TF001")
     ]
+    assert body["summary"] is None  # stored before summaries were kept
+
+
+def test_detail_has_the_posted_summary(
+    migrated_factory: sessionmaker[Session], owner: tuple[str, int]
+) -> None:
+    token, rid = owner
+    add_reviews(migrated_factory, rid, [{"created_at": T0, "summary": "## Redline review"}])
+    review_id = _all(migrated_factory)[0].id
+    body = client().get(f"/reviews/{review_id}", headers=bearer(token)).json()
+    assert body["summary"] == "## Redline review"
+
+
+MAIN_TF = "\n".join(f"line {n}" for n in range(1, 11)) + "\n"
+
+
+@pytest.fixture
+def with_findings(
+    migrated_factory: sessionmaker[Session],
+    github: tuple[GitHubApp, respx.MockRouter],
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[str, int, respx.MockRouter]:
+    """A review of org/app at sha0 with findings in main.tf (lines 2 and 9), gone.tf and no line.
+    Installation 42, the one the mocked GitHub issues tokens for."""
+    token = make_user(migrated_factory, 1, [repo(3001, "org/app", admin=True)], 42)
+    rid = repo_id(token, "org/app")
+    app, router = github
+    monkeypatch.setattr(worker, "github", lambda: app)
+    add_reviews(migrated_factory, rid, [{"created_at": T0}])
+    review_id = _all(migrated_factory)[0].id
+    with session_scope(migrated_factory) as session:
+        for file, line in [("main.tf", 2), ("main.tf", 9), ("gone.tf", 1), ("main.tf", None)]:
+            session.add(
+                Finding(
+                    review_id=review_id,
+                    file=file,
+                    line=line,
+                    rule_id="TF001",
+                    severity="high",
+                    message="m",
+                    suggestion=None,
+                )
+            )
+    return token, review_id, router
+
+
+def context(token: str, review_id: int) -> Any:
+    return client().get(f"/reviews/{review_id}/context", headers=bearer(token))
+
+
+def test_context_has_lines_around_each_finding(
+    with_findings: tuple[str, int, respx.MockRouter],
+) -> None:
+    token, review_id, router = with_findings
+    main = router.get(f"{API_URL}/repos/org/app/contents/main.tf", params={"ref": "sha0"}).mock(
+        return_value=httpx.Response(200, json=contents_response(MAIN_TF))
+    )
+    router.get(f"{API_URL}/repos/org/app/contents/gone.tf").mock(
+        return_value=httpx.Response(404, json={})
+    )
+    response = context(token, review_id)
+    assert response.status_code == 200, response.text
+    found = [(c["start_line"], c["lines"]) for c in response.json()]
+    assert found == [
+        (1, ["line 1", "line 2", "line 3", "line 4", "line 5"]),  # clipped at the top
+        (6, ["line 6", "line 7", "line 8", "line 9", "line 10"]),  # and at the end
+    ]  # gone.tf (404) and the finding without a line have none
+    assert main.call_count == 1  # each file read once
+
+
+def test_context_masks_secrets(with_findings: tuple[str, int, respx.MockRouter]) -> None:
+    token, review_id, router = with_findings
+    key = "AKIA" + "Q7RZ3MX8KW2PL5NB"  # split so the repository's own scan stays quiet
+    text = MAIN_TF.replace("line 3", f'key = "{key}"')
+    router.get(f"{API_URL}/repos/org/app/contents/main.tf").mock(
+        return_value=httpx.Response(200, json=contents_response(text))
+    )
+    router.get(f"{API_URL}/repos/org/app/contents/gone.tf").mock(
+        return_value=httpx.Response(404, json={})
+    )
+    body = context(token, review_id).text
+    assert key not in body and "AKIA… (20 characters)" in body
+
+
+def test_context_github_failure_is_424_not_a_retry_status(
+    with_findings: tuple[str, int, respx.MockRouter],
+) -> None:
+    token, review_id, router = with_findings
+    router.get(f"{API_URL}/repos/org/app/contents/main.tf").mock(
+        return_value=httpx.Response(500, json={})
+    )
+    response = context(token, review_id)
+    assert response.status_code == 424
+    assert response.json()["detail"] == "could not read the code from GitHub"
 
 
 def test_other_tenants_reviews_are_not_found(migrated_factory: sessionmaker[Session]) -> None:
@@ -158,6 +253,7 @@ def test_other_tenants_reviews_are_not_found(migrated_factory: sessionmaker[Sess
     c = client()
     assert c.get(f"/repos/{bobs}/reviews", headers=bearer(alice)).status_code == 404
     assert c.get(f"/reviews/{review_id}", headers=bearer(alice)).status_code == 404
+    assert c.get(f"/reviews/{review_id}/context", headers=bearer(alice)).status_code == 404
     assert c.post(f"/reviews/{review_id}/rerun", headers=bearer(alice)).status_code == 404
     assert c.get(f"/reviews/{review_id}", headers=bearer(bob)).status_code == 200
 

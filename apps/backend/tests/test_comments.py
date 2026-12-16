@@ -152,9 +152,10 @@ def test_valid_and_invalid_positions_post_one_review(
     app, router = github
     route = router.post(REVIEWS).mock(return_value=httpx.Response(200, json={"id": 1}))
     inline, unplaced = place_comments([finding("a.py", 3), finding("a.py", 9)], DIFFS)
-    post_review(app, JOB, result(*inline, *unplaced), inline, unplaced)
+    posted = post_review(app, JOB, result(*inline, *unplaced), inline, unplaced)
     assert route.call_count == 1
     review = sent(route)
+    assert posted == (1, review["body"])  # the dashboard stores exactly what was posted
     assert (review["commit_id"], review["event"]) == ("abc", "COMMENT")
     assert [(c["path"], c["line"]) for c in review["comments"]] == [("a.py", 3)]
     assert "1 as inline comments, 1 listed below" in review["body"]
@@ -169,7 +170,7 @@ def test_rejected_positions_move_to_the_summary_and_are_logged(
     route = router.post(REVIEWS).mock(
         side_effect=[httpx.Response(422, json=rejected), httpx.Response(200, json={"id": 2})]
     )
-    post_review(
+    posted = post_review(
         app,
         JOB,
         result(finding("a.py", 3), finding("a.py", 9)),
@@ -178,6 +179,7 @@ def test_rejected_positions_move_to_the_summary_and_are_logged(
     )
     assert route.call_count == 2
     retry = sent(route, 1)
+    assert posted == (2, retry["body"])  # the summary that was accepted, not the rejected one
     assert "comments" not in retry and retry["event"] == "COMMENT"
     assert "`a.py:3`" in retry["body"] and "`a.py:9`" in retry["body"]
     assert "could not place the inline comments" in retry["body"]

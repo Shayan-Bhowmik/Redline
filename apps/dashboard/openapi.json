@@ -657,6 +657,68 @@
         }
       }
     },
+    "/reviews/{review_id}/context": {
+      "get": {
+        "summary": "Review Context",
+        "description": "Code around each finding, read from GitHub at the reviewed commit and never stored.\nFindings without a line, or whose file is gone or too large, have no entry.",
+        "operationId": "review_context_reviews__review_id__context_get",
+        "parameters": [
+          {
+            "name": "review_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Review Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FindingContext"
+                  },
+                  "title": "Response Review Context Reviews  Review Id  Context Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/reviews/{review_id}/rerun": {
       "post": {
         "summary": "Rerun",
@@ -919,6 +981,32 @@
         ],
         "title": "CodeIn"
       },
+      "FindingContext": {
+        "properties": {
+          "finding_id": {
+            "type": "integer",
+            "title": "Finding Id"
+          },
+          "start_line": {
+            "type": "integer",
+            "title": "Start Line"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "finding_id",
+          "start_line",
+          "lines"
+        ],
+        "title": "FindingContext"
+      },
       "FindingOut": {
         "properties": {
           "id": {
@@ -1151,6 +1239,17 @@
             "type": "string",
             "title": "Full Name"
           },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
           "findings": {
             "items": {
               "$ref": "#/components/schemas/FindingOut"
@@ -1172,6 +1271,7 @@
           "github_review_id",
           "created_at",
           "full_name",
+          "summary",
           "findings"
         ],
         "title": "ReviewDetail"
