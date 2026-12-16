@@ -56,6 +56,9 @@ At startup, reviews older than `REVIEW_RETENTION_DAYS` (server setting, default 
 
 - `GET /reviews?limit=20&cursor=…&repo_id=…&status=…&severity=…` (P5-06): the same list over every repository the signed-in user can see, with the same cursor. Filters combine; `severity` keeps reviews with at least one stored finding of exactly that severity (`critical`, `high`, `medium`, `low`, `info`).
 
+- `GET /reviews/{id}` (P5-07 adds `summary`): the Markdown summary posted to GitHub, stored with the review since P5-07; `null` for older reviews and for pending or failed ones.
+- `GET /reviews/{id}/context` (P5-07): for each finding with a line, `start_line` and up to 7 lines around it, read from GitHub with the installation token at the reviewed commit on every request and never stored. Lines pass through `mask_secrets` (analyzers/secrets.py): values the secrets rules would flag, other long high-entropy values with letters and digits (commit SHAs and digests too) and whole base64 lines are shown as `abcd… (N characters)`. Findings whose file is gone (404) or too large have no entry. A GitHub failure answers 424, not 502-504, which the dashboard would retry as a cold start.
+
 All of them answer 404 for repositories the signed-in user cannot see. `GET /reviews` gives an empty page instead when `repo_id` is someone else's, as for a repository with no reviews.
 
 ## Usage analytics (P4-06)

@@ -24,9 +24,11 @@ def save_review(
     duration_ms: int,
     factory: sessionmaker[Session] | None = None,
     now: datetime | None = None,
+    summary: str | None = None,
 ) -> bool:
-    """Store a posted review, all its findings and the day's usage in one transaction. A rerun
-    (`review_id` in the job) completes its pending record instead of adding one.
+    """Store a posted review with the summary body that was posted, all its findings and the
+    day's usage in one transaction. A rerun (`review_id` in the job) completes its pending record
+    instead of adding one.
 
     Returns False if this review is already stored (a replay); then nothing changes, so usage
     is never counted twice. Finding messages are redacted by the analyzers (FR-19).
@@ -51,6 +53,7 @@ def save_review(
                 session.add(review)
             review.status, review.counts = "posted", counts
             review.duration_ms, review.github_review_id = duration_ms, github_review_id
+            review.summary = summary
             session.flush()  # a replay fails here, on the unique (repo, PR, commit, run)
             session.add_all(
                 Finding(

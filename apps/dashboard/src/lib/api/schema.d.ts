@@ -192,6 +192,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reviews/{review_id}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review Context
+         * @description Code around each finding, read from GitHub at the reviewed commit and never stored.
+         *     Findings without a line, or whose file is gone or too large, have no entry.
+         */
+        get: operations["review_context_reviews__review_id__context_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reviews/{review_id}/rerun": {
         parameters: {
             query?: never;
@@ -281,6 +302,15 @@ export interface components {
             /** Code */
             code: string;
         };
+        /** FindingContext */
+        FindingContext: {
+            /** Finding Id */
+            finding_id: number;
+            /** Start Line */
+            start_line: number;
+            /** Lines */
+            lines: string[];
+        };
         /** FindingOut */
         FindingOut: {
             /** Id */
@@ -365,6 +395,8 @@ export interface components {
             created_at: string;
             /** Full Name */
             full_name: string;
+            /** Summary */
+            summary: string | null;
             /** Findings */
             findings: components["schemas"]["FindingOut"][];
         };
@@ -840,6 +872,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_context_reviews__review_id__context_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                review_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingContext"][];
                 };
             };
             /** @description Validation Error */

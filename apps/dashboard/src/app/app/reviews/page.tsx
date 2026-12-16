@@ -1,5 +1,5 @@
 "use client";
-import { ExternalLink } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 
@@ -182,18 +182,13 @@ function Results({ repos, filters, onClear }: { repos: Repo[]; filters: Filters;
               return (
                 <tr key={review.id} className="border-t border-border align-top">
                   <td className="py-3.5 pr-4">
-                    {/* The review detail page comes with P5-07; until then the PR opens on GitHub. */}
-                    <a
-                      href={`https://github.com/${name}/pull/${review.pr_number}`}
-                      target="_blank"
-                      rel="noreferrer"
+                    <Link
+                      href={`/app/reviews/detail/?id=${review.id}`}
                       className="font-medium break-words hover:underline hover:underline-offset-4"
                     >
                       {/* Break after the owner's "/" rather than inside a name; keep "#12" with the name. */}
                       {name.replace("/", "/\u200b")}&nbsp;#{review.pr_number}
-                      <ExternalLink aria-hidden className="ml-1.5 inline size-3.5 align-[-2px] text-faint" />
-                      <span className="sr-only">(opens GitHub in a new tab)</span>
-                    </a>
+                    </Link>
                     <div className="mt-0.5 font-mono text-xs text-faint">
                       {shortSha(review.head_sha)}
                       {review.run > 1 && ` · run ${review.run}`}

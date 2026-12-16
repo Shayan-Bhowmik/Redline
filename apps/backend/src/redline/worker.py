@@ -102,7 +102,7 @@ def review(payload: dict[str, Any]) -> None:
         config.config.preset,
         config.config.severity,
     )
-    github_review_id = post_review(
+    github_review_id, summary = post_review(
         app,
         payload,
         result,
@@ -116,7 +116,11 @@ def review(payload: dict[str, Any]) -> None:
     # shortcut: saved after posting, so if this save fails the retry sees the posted review and
     # skips, and the dashboard misses this one review; GitHub still has it.
     saved = save_review(
-        payload, result.findings, github_review_id, int((time.perf_counter() - start) * 1000)
+        payload,
+        result.findings,
+        github_review_id,
+        int((time.perf_counter() - start) * 1000),
+        summary=summary,
     )
     if not saved:
         logger.warning("review already stored delivery=%s", payload.get("delivery_id"))

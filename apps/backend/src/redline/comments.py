@@ -68,9 +68,9 @@ def post_review(
     commented: int = 0,
     fixed: Sequence[tuple[str, str]] = (),
     hidden: int = 0,
-) -> int | None:
+) -> tuple[int | None, str]:
     """Post one COMMENT review on the head commit, with only new inline comments. Returns
-    GitHub's ID of the posted review.
+    GitHub's ID of the posted review and the summary body that was posted.
 
     `commented` counts findings that already have a comment; `fixed` is (rule, path) of
     earlier comments whose finding is gone, listed so the author sees what was resolved.
@@ -81,26 +81,23 @@ def post_review(
     token = app.installation_token(job["installation_id"])
     path = f"/repos/{job['repo']}/pulls/{job['pr_number']}/reviews"
     review = {"commit_id": job["head_sha"], "event": "COMMENT"}
+    body = render(
+        result.findings,
+        len(inline),
+        unplaced,
+        result.skipped,
+        result.config,
+        commented=commented,
+        fixed=fixed,
+        hidden=hidden,
+    )
     try:
         posted = app.post(
             path,
             token,
-            {
-                **review,
-                "body": render(
-                    result.findings,
-                    len(inline),
-                    unplaced,
-                    result.skipped,
-                    result.config,
-                    commented=commented,
-                    fixed=fixed,
-                    hidden=hidden,
-                ),
-                "comments": [comment_payload(f) for f in inline],
-            },
+            {**review, "body": body, "comments": [comment_payload(f) for f in inline]},
         )
-        return _id(posted)
+        return _id(posted), body
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code != 422 or not inline:
             raise
@@ -125,7 +122,7 @@ def post_review(
         fixed=fixed,
         hidden=hidden,
     )
-    return _id(app.post(path, token, {**review, "body": body}))
+    return _id(app.post(path, token, {**review, "body": body})), body
 
 
 def _id(posted: Any) -> int | None:

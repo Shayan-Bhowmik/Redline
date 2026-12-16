@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from test_api import make_user, repo, repo_id
 from test_auth import bearer, client, env  # noqa: F401  (env: autouse fixture)
 
-from redline import auth
+from redline import auth, worker
 from redline.db import session_scope
 from redline.main import allowed_origins, app
 from redline.models import Finding, Job, Repository, Review
@@ -80,6 +81,7 @@ def probes(w: World) -> dict[tuple[str, str], tuple[str, dict[str, Any]]]:
         ("put", "/repos/{repo_id}/settings"): (f"/repos/{w.bob_repo}/settings", settings),
         ("get", "/repos/{repo_id}/reviews"): (f"/repos/{w.bob_repo}/reviews", {}),
         ("get", "/reviews/{review_id}"): (f"/reviews/{w.bob_review}", {}),
+        ("get", "/reviews/{review_id}/context"): (f"/reviews/{w.bob_review}/context", {}),
         ("post", "/reviews/{review_id}/rerun"): (f"/reviews/{w.bob_review}/rerun", {}),
         ("get", "/usage"): ("/usage", {}),
         ("get", "/rules"): ("/rules", {}),
@@ -118,8 +120,20 @@ def test_cross_tenant_attempts_are_refused(
         assert len(session.scalars(select(Review)).all()) == 1
 
 
-def test_the_owner_can_use_every_probe(world: World) -> None:
+class FilesGone:
+    """GitHub as the context route sees it when every file is gone."""
+
+    def installation_token(self, installation_id: int) -> str:
+        return "ghs_test"
+
+    def get(self, path: str, token: str, params: Any = None) -> Any:
+        request = httpx.Request("GET", path)
+        raise httpx.HTTPStatusError("gone", request=request, response=httpx.Response(404))
+
+
+def test_the_owner_can_use_every_probe(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """The same requests work for bob, so the refusals above are about tenancy, not typos."""
+    monkeypatch.setattr(worker, "github", FilesGone)
     c = client()
     for (method, route), (path, kwargs) in probes(world).items():
         response = c.request(method, path, headers=bearer(world.bob), **kwargs)
