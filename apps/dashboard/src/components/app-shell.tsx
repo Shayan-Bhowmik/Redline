@@ -1,5 +1,5 @@
 "use client";
-import { FolderGit2, History, LayoutGrid } from "lucide-react";
+import { ChartColumn, FolderGit2, History, LayoutGrid } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback } from "react";
@@ -12,11 +12,11 @@ import { endSession } from "@/lib/session";
 import { must, useLoad } from "@/lib/use-load";
 import { cn } from "@/lib/utils";
 
-// Pages are added here as their tickets land (Analytics P5-08).
 const NAV = [
   { href: "/app/", label: "Overview", icon: LayoutGrid },
   { href: "/app/repos/", label: "Repositories", icon: FolderGit2 },
   { href: "/app/reviews/", label: "Reviews", icon: History },
+  { href: "/app/analytics/", label: "Analytics", icon: ChartColumn },
 ];
 
 /** Overview matches only itself; other sections also match their sub-pages. */
@@ -39,7 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="lg:px-2.5 lg:pb-8">
           <Logo />
         </div>
-        <nav aria-label="Main" className="order-last -mx-1 flex w-full gap-1 lg:order-none lg:mx-0 lg:block">
+        <nav aria-label="Main" className="order-last -mx-1 flex w-full gap-1 overflow-x-auto p-1 lg:order-none lg:mx-0 lg:block lg:overflow-visible lg:p-0">
           {NAV.map(({ href, label, icon: Icon }) => {
             const active = isActive(pathname, href);
             return (
@@ -48,7 +48,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative flex h-11 flex-1 items-center justify-center gap-3 rounded-[12px] border border-transparent px-2 text-muted-foreground hover:text-foreground sm:flex-none sm:px-3.5 lg:mb-1 lg:justify-start",
+                  "relative flex h-11 flex-1 items-center justify-center gap-3 rounded-[12px] border border-transparent px-1.5 text-sm text-muted-foreground hover:text-foreground sm:flex-none sm:px-3.5 sm:text-base lg:mb-1 lg:justify-start",
                   active && "border-border bg-surface-2 text-foreground before:absolute before:top-3 before:bottom-3 before:-left-px before:w-[3px] before:rounded-full before:bg-brand",
                 )}
               >
