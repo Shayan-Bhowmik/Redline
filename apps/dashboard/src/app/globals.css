@@ -187,6 +187,42 @@
   }
 }
 
+/* Long-form text on the privacy and terms pages. */
+.prose-doc {
+  color: var(--rl-text-muted);
+  & h2 {
+    margin: 2.5rem 0 0.75rem;
+    color: var(--foreground);
+    font-family: var(--font-display);
+    font-size: 24px;
+    line-height: 30px;
+  }
+  & p,
+  & ul {
+    margin-bottom: 1rem;
+  }
+  & ul {
+    padding-left: 1.25rem;
+    list-style: disc;
+  }
+  & li {
+    margin-bottom: 0.5rem;
+  }
+  & strong {
+    color: var(--foreground);
+    font-weight: 500;
+  }
+  & :is(p, li) > a {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  & code {
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+}
+
 /* Landing motion (design direction, section 7), first load only and none with reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
   /* Headline words rise 14 px and un-blur from 6 px, 70 ms apart. */

@@ -45,6 +45,19 @@ Install the git hooks once: `uv run pre-commit install` (runs ruff, mypy and pyt
 
 Run the API locally: `uv run --env-file ../../.env uvicorn redline.main:app --host 127.0.0.1 --port 8000` (needs `GITHUB_WEBHOOK_SECRET` in the root `.env`). To receive real GitHub webhooks, see [docs/local-webhooks.md](docs/local-webhooks.md).
 
+### Backend container (P6-01)
+
+`apps/backend/Dockerfile` builds the production image: two stages on `python:3.12-slim` (pinned by digest), dependencies installed from `uv.lock` with uv, no dev tools, running as the unprivileged user `redline` (uid 10001). Only `src/`, `migrations/` and the project files are sent to Docker (`.dockerignore` is an allow-list, so `.env` and local databases never enter the image). It listens on `$PORT` (default 8000) and has a Docker health check on `GET /health`, which answers without touching the database. Run it as a single process: the review worker is a thread inside it.
+
+```bash
+cd apps/backend
+docker build -t redline-api .
+docker run --rm -p 8000:8000 -e DATABASE_URL=sqlite:////tmp/redline.db redline-api   # add the other settings from .env.example
+docker run --rm -e DATABASE_URL=... redline-api alembic upgrade head                  # migrations ship in the image
+```
+
+Size: 302 MB as `docker image ls` reports it (the base image is 177 MB on the same measure, the app's venv 96 MB), about 67 MiB compressed.
+
 ### Dashboard
 
 `apps/dashboard` is a Next.js app (TypeScript, Tailwind CSS v4, shadcn/ui) built as a static export: `npm run build` writes plain HTML, CSS and JS to `apps/dashboard/out/`, with no server.
@@ -70,6 +83,7 @@ The API address is fixed at build time: copy `apps/dashboard/.env.example` to `a
 - **Analytics** (`/app/analytics`, P5-08): from `GET /usage` (7 or 30 days, UTC days) and `GET /rules`: reviews per day, findings per day for each severity (one small chart per severity on a shared scale, so no chart depends on telling colors apart), and the top 10 rules. Charts are drawn with Recharts; each has a "Show table" switch with the same numbers, a title and a one-sentence summary for screen readers, and keyboard access (focus a chart, then the arrow keys).
 - **Landing page** (`/`, P5-09): headline, an example review, how it works, coverage and a closing call to action; it never calls the API. Behind the hero is a smoke shader (`src/components/smoke/`) drawn with React Three Fiber that drifts and swirls toward the cursor. three.js loads only on screens 768 px and wider, with motion allowed and WebGL available (`can-animate.ts`), and only after the first pointer move, key press or scroll; everyone else gets a still image rendered from the same shader (`public/smoke-wide.webp` 15 KB, `public/smoke-tall.webp` 8 KB), which is also what wide screens show until the shader is ready. The rule counts on the page are checked against the backend catalog by a test.
 - **Accessibility and polish** (P5-10): every page has its own title ("Reviews · Redline"), which screen readers announce on each in-app navigation. Small buttons grow to 44 px on touch screens. Success toasts close after 5 s; error toasts stay until dismissed. Lighthouse accessibility is 100 on all main pages at desktop and phone size (see `docs/PROGRESS.md`). `npm run build` ends with `scripts/fix-export-segments.mjs`, which renames prefetch files that Next 16.5.1 misnames on Windows (they 404 and log console errors); on Linux it finds nothing to do.
+- **Public pages and metadata** (owner add-on after P5-10): `/privacy/` and `/terms/` (written from what the code stores and keeps; update them when storage, retention or sign-in change), a custom 404, a shared footer (Privacy, Terms, Contact via GitHub issues, Source), a sign-in bar on phones that appears while neither landing sign-in button is on screen, a page description and Open Graph preview image (`src/app/opengraph-image.png`, 68 KB, drawn from our own logo), an Apple touch icon, and `robots.txt` and `sitemap.xml` (public pages only; `/app/` and `/auth/` are disallowed and marked noindex). Absolute URLs come from `NEXT_PUBLIC_SITE_URL` at build time (see `.env.example`). No visitor analytics and no cookie banner: the only cookie is the API's 10-minute sign-in cookie, which is strictly necessary.
 
 - **Design tokens** live in `src/app/globals.css` (`--rl-*` variables, from [docs/design-direction.md](docs/design-direction.md)). Components use them through Tailwind classes such as `bg-surface`, `text-brand` and `rounded-card`, so changing one token restyles every place that uses it.
 - **Fonts** are self-hosted. Inter and JetBrains Mono come from npm (`@fontsource-variable`). Satoshi is fetched from Fontshare by `scripts/fetch-fonts.mjs` before `dev` and `build`, checked against a pinned SHA-256, and git-ignored: its licence (ITF Free Font License) allows using it on our site but not redistributing the file through a public repository.

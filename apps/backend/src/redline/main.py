@@ -73,6 +73,13 @@ app.include_router(api.router)
 SessionFactory = Annotated[sessionmaker[Session], Depends(session_factory)]
 
 
+@app.get("/health", include_in_schema=False)
+def health() -> dict[str, str]:
+    """Liveness for the container and the host: answers without touching the database, so a
+    database outage does not get the service restarted (that check is /health/db, P6-09)."""
+    return {"status": "ok"}
+
+
 @app.post("/webhook", status_code=202)
 async def webhook(
     request: Request,
