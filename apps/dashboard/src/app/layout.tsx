@@ -6,7 +6,7 @@ import { inter, jetbrains, satoshi } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Redline",
+  title: { default: "Redline", template: "%s · Redline" }, // each route sets its own name
   description: "Review bot for infrastructure pull requests.",
 };
 

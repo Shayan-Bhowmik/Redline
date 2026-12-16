@@ -16,7 +16,7 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-11 gap-2.5 rounded-btn px-6 text-button",
-        sm: "h-10 gap-2 rounded-btn px-[18px] text-body",
+        sm: "h-10 gap-2 rounded-btn px-[18px] text-body pointer-coarse:h-11", // 44 px touch target on touch screens
         icon: "size-11 rounded-btn",
       },
     },
