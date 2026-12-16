@@ -45,6 +45,19 @@ Install the git hooks once: `uv run pre-commit install` (runs ruff, mypy and pyt
 
 Run the API locally: `uv run --env-file ../../.env uvicorn redline.main:app --host 127.0.0.1 --port 8000` (needs `GITHUB_WEBHOOK_SECRET` in the root `.env`). To receive real GitHub webhooks, see [docs/local-webhooks.md](docs/local-webhooks.md).
 
+### Backend container (P6-01)
+
+`apps/backend/Dockerfile` builds the production image: two stages on `python:3.12-slim` (pinned by digest), dependencies installed from `uv.lock` with uv, no dev tools, running as the unprivileged user `redline` (uid 10001). Only `src/`, `migrations/` and the project files are sent to Docker (`.dockerignore` is an allow-list, so `.env` and local databases never enter the image). It listens on `$PORT` (default 8000) and has a Docker health check on `GET /health`, which answers without touching the database. Run it as a single process: the review worker is a thread inside it.
+
+```bash
+cd apps/backend
+docker build -t redline-api .
+docker run --rm -p 8000:8000 -e DATABASE_URL=sqlite:////tmp/redline.db redline-api   # add the other settings from .env.example
+docker run --rm -e DATABASE_URL=... redline-api alembic upgrade head                  # migrations ship in the image
+```
+
+Size: 302 MB as `docker image ls` reports it (the base image is 177 MB on the same measure, the app's venv 96 MB), about 67 MiB compressed.
+
 ### Dashboard
 
 `apps/dashboard` is a Next.js app (TypeScript, Tailwind CSS v4, shadcn/ui) built as a static export: `npm run build` writes plain HTML, CSS and JS to `apps/dashboard/out/`, with no server.
