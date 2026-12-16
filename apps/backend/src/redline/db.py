@@ -33,6 +33,11 @@ def database_url() -> str:
 
 
 def make_engine(url: str, **kwargs: Any) -> Engine:
+    if url.startswith("postgresql") and "poolclass" not in kwargs:
+        # Supabase's pooler in session mode gives each client its own server connection, 15 per
+        # role on the Free compute: stay below that. Pre-ping drops connections the pooler closed
+        # while the Render service slept (docs/security-config.md).
+        kwargs = {"pool_size": 5, "max_overflow": 5, "pool_pre_ping": True, **kwargs}
     engine = create_engine(url, **kwargs)
     if engine.dialect.name == "sqlite":
         # SQLite ignores foreign keys unless asked; Postgres always enforces them.
