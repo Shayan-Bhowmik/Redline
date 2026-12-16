@@ -54,7 +54,9 @@ At startup, reviews older than `REVIEW_RETENTION_DAYS` (server setting, default 
 - `GET /reviews/{id}`: the review and its findings.
 - `POST /reviews/{id}/rerun` (repository admins, repository switched on, counts toward the daily cap of 20 per repository): reviews the same commit again. The new record (the next `run` number, `pending`) and its job are created in one transaction, and it answers 202 with that record. The worker posts the review and marks the record `posted`, or `failed` if it cannot (all retries used, or the repository was switched off meanwhile). A rerun skips the one-review-per-commit check on purpose.
 
-All of them answer 404 for repositories the signed-in user cannot see.
+- `GET /reviews?limit=20&cursor=…&repo_id=…&status=…&severity=…` (P5-06): the same list over every repository the signed-in user can see, with the same cursor. Filters combine; `severity` keeps reviews with at least one stored finding of exactly that severity (`critical`, `high`, `medium`, `low`, `info`).
+
+All of them answer 404 for repositories the signed-in user cannot see. `GET /reviews` gives an empty page instead when `repo_id` is someone else's, as for a repository with no reviews.
 
 ## Usage analytics (P4-06)
 

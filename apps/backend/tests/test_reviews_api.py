@@ -178,7 +178,7 @@ def test_rerun_needs_admin_and_an_enabled_repository(
     assert len(_all(migrated_factory)) == 1  # no record was added
 
 
-@pytest.mark.parametrize("endpoint", ["/repos/1/reviews", "/reviews/1"])
+@pytest.mark.parametrize("endpoint", ["/repos/1/reviews", "/reviews/1", "/reviews"])
 def test_endpoints_require_sign_in(migrated_factory: sessionmaker[Session], endpoint: str) -> None:
     assert client().get(endpoint).status_code == 401
     assert client().post("/reviews/1/rerun").status_code == 401
@@ -231,3 +231,120 @@ def test_rerun_creates_a_new_review_record(
     assert c.put(f"/repos/{rid}/settings", json=off, headers=bearer(token)).is_success
     assert worker.run_once(migrated_factory)
     assert c.get(f"/reviews/{third['id']}", headers=bearer(token)).json()["status"] == "failed"
+
+
+# --- all repositories (P5-06) -----------------------------------------------------------------
+
+
+def all_reviews(token: str, **params: Any) -> dict[str, Any]:
+    response = client().get("/reviews", params=params, headers=bearer(token))
+    assert response.status_code == 200, response.text
+    return dict(response.json())
+
+
+def add_findings(factory: sessionmaker[Session], severities: dict[str, list[str]]) -> None:
+    """Findings for reviews by head_sha: sha -> severities."""
+    with session_scope(factory) as session:
+        for review in session.scalars(select(Review)):
+            for n, severity in enumerate(severities.get(review.head_sha, [])):
+                session.add(
+                    Finding(
+                        review_id=review.id,
+                        file="main.tf",
+                        line=n + 1,
+                        rule_id="TF001",
+                        severity=severity,
+                        message="m",
+                        suggestion=None,
+                    )
+                )
+
+
+@pytest.fixture
+def two_repos(migrated_factory: sessionmaker[Session]) -> tuple[str, int, int]:
+    """A user with org/app and org/web, each with reviews; and someone else's review."""
+    token = make_user(
+        migrated_factory, 1, [repo(3001, "org/app", admin=True), repo(3002, "org/web", False)]
+    )
+    app, web = repo_id(token, "org/app"), repo_id(token, "org/web")
+    other = make_user(migrated_factory, 2, [repo(3009, "eve/secret", admin=True)], 2009)
+    add_reviews(
+        migrated_factory, repo_id(other, "eve/secret"), [{"head_sha": "eve", "created_at": T0}]
+    )
+    add_reviews(
+        migrated_factory,
+        app,
+        [
+            {"head_sha": "a1", "status": "posted", "created_at": T0 + timedelta(hours=1)},
+            {"head_sha": "a2", "status": "failed", "created_at": T0 + timedelta(hours=2)},
+            {"head_sha": "a3", "status": "posted", "created_at": T0 + timedelta(hours=3)},
+        ],
+    )
+    add_reviews(
+        migrated_factory,
+        web,
+        [
+            {"head_sha": "w1", "status": "posted", "created_at": T0 + timedelta(hours=4)},
+            {"head_sha": "w2", "status": "pending", "created_at": T0 + timedelta(hours=5)},
+        ],
+    )
+    add_findings(
+        migrated_factory,
+        {"a1": ["critical", "low"], "a3": ["high"], "w1": ["critical"], "eve": ["critical"]},
+    )
+    return token, app, web
+
+
+def shas(body: dict[str, Any]) -> list[str]:
+    return [r["head_sha"] for r in body["items"]]
+
+
+def test_all_reviews_across_own_repositories_only(two_repos: tuple[str, int, int]) -> None:
+    token, _, _ = two_repos
+    assert shas(all_reviews(token)) == ["w2", "w1", "a3", "a2", "a1"]  # never eve's
+
+
+def test_all_reviews_filters_combine(two_repos: tuple[str, int, int]) -> None:
+    token, app, web = two_repos
+    assert shas(all_reviews(token, repo_id=app)) == ["a3", "a2", "a1"]
+    assert shas(all_reviews(token, status="posted")) == ["w1", "a3", "a1"]
+    assert shas(all_reviews(token, severity="critical")) == ["w1", "a1"]
+    assert shas(all_reviews(token, severity="critical", repo_id=app)) == ["a1"]
+    assert shas(all_reviews(token, severity="high", status="posted", repo_id=app)) == ["a3"]
+    assert shas(all_reviews(token, severity="low", repo_id=web)) == []
+    assert shas(all_reviews(token, severity="critical", status="failed")) == []
+
+
+def test_all_reviews_page_through_a_filter(two_repos: tuple[str, int, int]) -> None:
+    """Paging applies after filtering: full pages, nothing repeated or skipped."""
+    token, _, _ = two_repos
+    first = all_reviews(token, status="posted", limit=2)
+    assert shas(first) == ["w1", "a3"]
+    rest = all_reviews(token, status="posted", limit=2, cursor=first["next_cursor"])
+    assert shas(rest) == ["a1"] and rest["next_cursor"] is None
+
+
+def test_all_reviews_of_someone_elses_repository_are_empty(
+    migrated_factory: sessionmaker[Session], two_repos: tuple[str, int, int]
+) -> None:
+    token, _, _ = two_repos
+    with session_scope(migrated_factory) as session:
+        eves = next(r.repository_id for r in session.scalars(select(Review)) if r.head_sha == "eve")
+    assert all_reviews(token, repo_id=eves)["items"] == []
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"severity": "urgent"},
+        {"status": "done"},
+        {"repo_id": 0},
+        {"repo_id": 2**31},
+        {"limit": 101},
+    ],
+)
+def test_all_reviews_bad_query_rejected(
+    two_repos: tuple[str, int, int], params: dict[str, Any]
+) -> None:
+    token, _, _ = two_repos
+    assert client().get("/reviews", params=params, headers=bearer(token)).status_code == 422

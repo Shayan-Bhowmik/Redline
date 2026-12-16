@@ -83,6 +83,7 @@ def probes(w: World) -> dict[tuple[str, str], tuple[str, dict[str, Any]]]:
         ("post", "/reviews/{review_id}/rerun"): (f"/reviews/{w.bob_review}/rerun", {}),
         ("get", "/usage"): ("/usage", {}),
         ("get", "/rules"): ("/rules", {}),
+        ("get", "/reviews"): ("/reviews", {}),
     }
 
 

@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import Select, func, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -196,18 +196,35 @@ def _position(cursor: str) -> tuple[datetime, int]:
         raise HTTPException(400, "invalid cursor") from exc
 
 
+Limit = Annotated[int, Query(ge=1, le=100)]
+ReviewStatus = Literal["pending", "posted", "failed"]
+
+
+def _page(session: Session, query: Select[Review], limit: int, cursor: str | None) -> ReviewPage:
+    """Newest first. The cursor is the last row's (created_at, id), so rows added meanwhile
+    never shift a page: nothing is repeated or skipped."""
+    if cursor is not None:
+        query = query.where(tuple_(Review.created_at, Review.id) < _position(cursor))
+    rows = list(
+        session.scalars(query.order_by(Review.created_at.desc(), Review.id.desc()).limit(limit + 1))
+    )
+    page = rows[:limit]
+    return ReviewPage(
+        items=[ReviewOut(**_out(r)) for r in page],
+        next_cursor=_cursor(page[-1]) if len(rows) > limit else None,
+    )
+
+
 @router.get("/repos/{repo_id}/reviews")
 def list_reviews(
     repo_id: RepoId,
     user: SignedIn,
     factory: SessionFactory,
-    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    limit: Limit = 20,
     cursor: str | None = None,
     pr: Annotated[int | None, Query(ge=1)] = None,
-    status: Literal["pending", "posted", "failed"] | None = None,
+    status: ReviewStatus | None = None,
 ) -> ReviewPage:
-    """Newest first. The cursor is the last row's (created_at, id), so rows added meanwhile
-    never shift a page: nothing is repeated or skipped."""
     with session_scope(factory) as session:
         _own(session, user, repo_id)
         query = select(Review).where(Review.repository_id == repo_id)
@@ -215,18 +232,35 @@ def list_reviews(
             query = query.where(Review.pr_number == pr)
         if status is not None:
             query = query.where(Review.status == status)
-        if cursor is not None:
-            query = query.where(tuple_(Review.created_at, Review.id) < _position(cursor))
-        rows = list(
-            session.scalars(
-                query.order_by(Review.created_at.desc(), Review.id.desc()).limit(limit + 1)
-            )
+        return _page(session, query, limit, cursor)
+
+
+@router.get("/reviews")
+def list_all_reviews(
+    user: SignedIn,
+    factory: SessionFactory,
+    limit: Limit = 20,
+    cursor: str | None = None,
+    repo_id: Annotated[int | None, Query(ge=1, le=2**31 - 1)] = None,
+    status: ReviewStatus | None = None,
+    severity: Severity | None = None,
+) -> ReviewPage:
+    """Reviews in every repository the user can see (P5-06), with the same cursor. All filters
+    combine; `severity` keeps reviews with at least one finding of exactly that severity. A
+    repository the user cannot see gives an empty page, like one without reviews."""
+    mine = select(UserRepository.repository_id).where(UserRepository.user_id == user.id)
+    query = select(Review).where(Review.repository_id.in_(mine))
+    if repo_id is not None:
+        query = query.where(Review.repository_id == repo_id)
+    if status is not None:
+        query = query.where(Review.status == status)
+    if severity is not None:
+        found = select(Finding.id).where(
+            Finding.review_id == Review.id, Finding.severity == severity
         )
-        page = rows[:limit]
-        return ReviewPage(
-            items=[ReviewOut(**_out(r)) for r in page],
-            next_cursor=_cursor(page[-1]) if len(rows) > limit else None,
-        )
+        query = query.where(found.exists())
+    with session_scope(factory) as session:
+        return _page(session, query, limit, cursor)
 
 
 def _own_review(session: Session, user: User, review_id: int) -> tuple[Review, Repository, bool]:
