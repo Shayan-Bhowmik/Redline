@@ -1,13 +1,17 @@
 import type { Metadata, Viewport } from "next";
 
 import { WakingBanner } from "@/components/waking-banner";
+import { SITE_DESCRIPTION, SITE_URL } from "@/lib/site";
 
 import { inter, jetbrains, satoshi } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: { default: "Redline", template: "%s · Redline" }, // each route sets its own name
-  description: "Review bot for infrastructure pull requests.",
+  description: SITE_DESCRIPTION,
+  openGraph: { type: "website", siteName: "Redline", title: "Redline", description: SITE_DESCRIPTION },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = { themeColor: "#000000" };

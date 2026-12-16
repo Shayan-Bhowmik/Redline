@@ -2,12 +2,15 @@ import Link from "next/link";
 import { Fragment } from "react";
 
 import { Logo } from "@/components/logo";
+import { SiteFooter } from "@/components/site-chrome";
+import { StickyCta } from "@/components/sticky-cta";
 import { HeroSmoke } from "@/components/smoke/hero-smoke";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { COVERAGE, RULE_COUNT } from "@/lib/coverage";
 import { cn } from "@/lib/utils";
 
+const WATCH = ["hero-cta", "closing-cta"];
 const HEADLINE = ["Catch", "risky", "infra", "before", "it", "merges"];
 const TOOLS = ["Terraform", "GitHub Actions", "Dockerfiles", "Secrets", "Python"];
 const STEPS = [
@@ -69,7 +72,7 @@ export default function Home() {
             Redline reads the changed lines of every pull request and comments right where the problem is: open security groups,
             unpinned actions, leaked keys.
           </p>
-          <div className="mt-11 flex w-full flex-col gap-3.5 sm:w-auto sm:flex-row sm:gap-5">
+          <div id="hero-cta" className="mt-11 flex w-full flex-col gap-3.5 sm:w-auto sm:flex-row sm:gap-5">
             <Link href="/login/" className={buttonVariants()}>
               Sign in with GitHub
             </Link>
@@ -121,7 +124,7 @@ export default function Home() {
           </ul>
         </Section>
 
-        <section className="fade-up px-5 py-28 text-center sm:px-10">
+        <section id="closing-cta" className="fade-up px-5 py-28 text-center sm:px-10">
           <h2 className="title-fade mx-auto max-w-[760px] font-display text-[40px]/[42px] tracking-[-0.5px] sm:text-section">
             Ready when your next pull request is
           </h2>
@@ -131,13 +134,8 @@ export default function Home() {
         </section>
       </main>
 
-      <footer className="border-t border-border px-5 py-8 text-center text-sm text-faint sm:px-10">
-        A private student project ·{" "}
-        <a href="https://github.com/Shayan-Bhowmik/Redline" className="underline-offset-4 hover:text-foreground hover:underline">
-          Source on GitHub
-        </a>{" "}
-        · Apache-2.0 license
-      </footer>
+      <SiteFooter />
+      <StickyCta watch={WATCH} />
     </>
   );
 }
