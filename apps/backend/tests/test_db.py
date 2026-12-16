@@ -10,6 +10,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import ForeignKey, String, inspect, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.pool import QueuePool
 
 from redline import models  # noqa: F401  (registers the tables on Base.metadata)
 from redline.db import Base, database_url, make_engine, session_scope
@@ -111,3 +112,11 @@ def test_database_url(monkeypatch: pytest.MonkeyPatch, env: str | None, expected
     else:
         monkeypatch.setenv("DATABASE_URL", env)
     assert database_url() == expected
+
+
+def test_postgres_engine_pool_stays_below_the_pooler_limit() -> None:
+    # Supabase's session-mode pooler allows 15 server connections per role on Free (P6-03).
+    engine = make_engine("postgresql+psycopg://user:pass@localhost/redline")
+    assert isinstance(engine.pool, QueuePool)
+    assert engine.pool.size() + engine.pool._max_overflow == 10
+    assert engine.pool._pre_ping
