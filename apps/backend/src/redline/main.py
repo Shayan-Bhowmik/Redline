@@ -13,10 +13,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 
-from redline import api, auth, settings
+from redline import api, auth, redeliver, settings
 from redline.db import session_factory
 from redline.deliveries import delete_old_deliveries, record_delivery
 from redline.events import bot_login, review_job, skip_reason
+from redline.github_app import GitHubApp, make_http
 from redline.jobs import MAX_REVIEWS_PER_DAY, reviews_today
 from redline.signature import is_valid_signature
 from redline.store import delete_old_reviews
@@ -48,9 +49,20 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         target=run_forever, args=(session_factory, stop), name="redline-worker", daemon=True
     )
     worker.start()
+    # Webhooks that failed while the service slept are asked for again (P6-08).
+    http = make_http()
+    redeliverer = threading.Thread(
+        target=redeliver.run_forever,
+        args=(GitHubApp.from_env(http), http, session_factory, stop),
+        name="redline-redeliver",
+        daemon=True,
+    )
+    redeliverer.start()
     yield
     stop.set()
     worker.join(timeout=30)
+    redeliverer.join(timeout=15)
+    http.close()
 
 
 def allowed_origins() -> list[str]:

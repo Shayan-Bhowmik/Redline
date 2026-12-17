@@ -57,3 +57,9 @@ Promote to Production rebuilds the deployment with the Production environment va
 Production (2026-12-17): project `redline-dashboard`, production URL https://redline-dashboard-alpha.vercel.app (the plain name was taken), scope slug `shayan-bhowmiks-projects`. The import made the first production deployment even with `"main": false`. On Render, settings go under **Environment Variables**, not **Secret Files**: Secret Files become files under `/etc/secrets/` and the app does not read them.
 
 Checked 2026-12-17: production serves the `vercel.json` headers and Vercel's HSTS; previews redirect to Vercel login; the API answers CORS for the production origin and a per-commit preview origin, and not for a branch URL or another site; `/auth/github/login` redirects to GitHub with PKCE; an unsigned webhook gets 401.
+
+## Cold starts (P6-08)
+
+A webhook that arrives while the service sleeps wakes it, but GitHub gives up after 10 seconds and does not retry. The backend asks GitHub to redeliver such deliveries itself: about 30 seconds after startup, then every 5 minutes while awake (details in security-config.md, "Webhook verification"). Expected: a pull request opened while the service sleeps gets its review within about 2 minutes (wake-up, then the first redelivery pass). In the app's **Advanced → Recent Deliveries** this shows as a failed delivery followed by a successful redelivery with the same GUID; Render's log shows `asked GitHub to redeliver delivery id=...`. If Render instead holds the request and passes it on after waking, the original is processed and nothing is redelivered.
+
+The dashboard shows "waking the server" when an API call takes more than 2.5 seconds, and keeps retrying for up to 90 seconds.
