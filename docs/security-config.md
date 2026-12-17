@@ -8,10 +8,10 @@ Two separate apps, so development never touches production data or credentials.
 
 | | Development | Production |
 |---|---|---|
-| Name | Redline Gate Dev (slug `redline-gate-dev`, bot `redline-gate-dev[bot]`) | Redline Gate (slug `redline-gate`, P6-07) |
+| Name | Redline Gate Dev (slug `redline-gate-dev`, bot `redline-gate-dev[bot]`) | Redline Gate (registered 2026-12-17, P6-06/P6-07) |
 | Installable on | Only this account (private) | Only this account (private) |
-| Installed on | `redline-sandbox` repository only | `Redline` and `redline-sandbox` (P7-08) |
-| Webhook URL | A smee.io channel forwarding to `127.0.0.1:8000/webhook` (see [local-webhooks.md](local-webhooks.md)); the channel URL is kept private | Render service URL (P6-07) |
+| Installed on | `redline-sandbox` repository only | `redline-sandbox` (P6-07); `Redline` added in P7-08 |
+| Webhook URL | A smee.io channel forwarding to `127.0.0.1:8000/webhook` (see [local-webhooks.md](local-webhooks.md)); the channel URL is kept private | `https://redline-api-b9tc.onrender.com/webhook`; sign-in callback `https://redline-api-b9tc.onrender.com/auth/github/callback` |
 
 ### Permissions (least privilege)
 
@@ -22,7 +22,7 @@ Two separate apps, so development never touches production data or credentials.
 | Repository | Pull requests | Read and write | Read the changed files and diff; post the review with inline comments |
 | Everything else | - | No access | Not needed |
 
-No organization or account permissions. "Request user authorization (OAuth) during installation" is off; dashboard login uses a separate OAuth app (P4-03).
+No organization or account permissions. "Request user authorization (OAuth) during installation" and Device Flow are off. Dashboard sign-in uses each app's own client ID and client secret (ADR-004), so there is no separate OAuth app.
 
 ### Events
 
