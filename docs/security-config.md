@@ -47,18 +47,53 @@ No organization or account permissions. "Request user authorization (OAuth) duri
 - Neither the JWT nor tokens are logged; a test checks the log output at DEBUG level. Failed calls raise `httpx.HTTPStatusError`, whose message has the URL and status only.
 - API calls send `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2026-03-10` (latest per GitHub's API versions page, read 2026-12-14).
 
-## Secrets
+## Settings and secrets (P6-05)
 
-| Secret | Purpose | Development | Production |
-|---|---|---|---|
-| `GITHUB_WEBHOOK_SECRET` | Verifies `X-Hub-Signature-256` on webhooks (P1-03) | Owner's untracked `.env` | Render environment variable (P6-05) |
-| GitHub App private key (`.pem`) | Signs the app JWT (RS256) to get installation tokens (P1-07) | File outside the repo; base64 in `.env` as `GITHUB_APP_PRIVATE_KEY_BASE64` | Render environment variable (P6-05) |
-| `GITHUB_APP_CLIENT_SECRET` | Exchanges the dashboard sign-in code with GitHub (P4-03, ADR-004) | Owner's untracked `.env` | Render environment variable (P6-05) |
-| `AUTH_TOKEN_SECRET` | Signs the 1-hour dashboard tokens (HS256); 32+ random characters, rotating it signs everyone out | Owner's untracked `.env` | Render environment variable (P6-05) |
-| Supabase `postgres` password | Database owner: runs migrations only (P6-03) | - | Owner's password manager; in a git-ignored `.env.supabase` only while migrating |
-| `redline_app` password | The API's own database role, inside `DATABASE_URL` (P6-03) | - | Owner's password manager; Render environment variable (P6-05) |
+Every setting the API reads. Production values live only in the Render service's environment variables (Settings, Environment); development values in the owner's untracked root `.env` (copied from `.env.example`). Secret values are never written to the repository, logs, test fixtures or docs: this file names them and says where they live.
 
-Not secret, but kept in `.env` with the rest: `GITHUB_APP_CLIENT_ID` (the app's **Client ID**, starting with `Iv`, not the numeric App ID: the app JWT accepts either, but GitHub's sign-in page answers 404 to the App ID; used as JWT `iss` and as the sign-in client ID), `API_PUBLIC_URL` and `DASHBOARD_URL` (sign-in redirects; the dashboard target is fixed by configuration, so the callback cannot be turned into an open redirect).
+| Setting | Secret | Required | Purpose | Development | Production |
+|---|---|---|---|---|---|
+| `DATABASE_URL` | Yes (holds the `redline_app` password) | Yes | Database connection: session pooler, role `redline_app`, `?sslmode=require` (P6-03) | `sqlite:///./redline.db` in `.env` | Render variable; also in the owner's password manager |
+| `GITHUB_WEBHOOK_SECRET` | Yes | Yes | Verifies `X-Hub-Signature-256` on webhooks (P1-03) | `.env` | Render variable; also in the GitHub App's webhook settings |
+| `GITHUB_APP_PRIVATE_KEY_BASE64` | Yes | Yes | The App's private key (`.pem`), base64-encoded on one line; signs the app JWT (RS256) for installation tokens (P1-07) | `.env`; the `.pem` file kept outside the repository | Render variable |
+| `GITHUB_APP_CLIENT_SECRET` | Yes | Yes | Exchanges the dashboard sign-in code with GitHub (P4-03, ADR-004) | `.env` | Render variable |
+| `AUTH_TOKEN_SECRET` | Yes | Yes | Signs the 1-hour dashboard tokens (HS256); 32+ random characters | `.env` | Render variable |
+| `GITHUB_APP_CLIENT_ID` | No | Yes | The App's **Client ID** (starts with `Iv`), not the numeric App ID: the JWT accepts either, but GitHub's sign-in page answers 404 to the App ID. JWT `iss` and sign-in client ID | `.env` | Render variable |
+| `GITHUB_APP_SLUG` | No | Yes | The App's URL name; its bot `<slug>[bot]` is ignored so Redline never reacts to itself | `.env` (`redline-gate-dev`) | Render variable (P6-07) |
+| `API_PUBLIC_URL` | No | Yes | Where GitHub sends users back after sign-in (this API) | `.env` | Render variable: the onrender.com URL |
+| `DASHBOARD_URL` | No | Yes | Where the API sends users after sign-in; fixed by configuration, so the callback cannot be an open redirect | `.env` | Render variable: the Vercel URL (P6-06) |
+| `CORS_ALLOWED_ORIGINS` | No | Yes | Dashboard origins allowed to call the API from a browser (P4-08) | `.env` | Render variable (P6-06) |
+| `REVIEW_RETENTION_DAYS` | No | No (90) | Days to keep reviews (FR-33) | `.env` | Render variable if changed |
+| `PORT`, `WEB_CONCURRENCY` | No | Set by Render | Listening port; ignored worker count (the image pins one process) | - | Render |
+
+Secrets that are not API settings:
+
+| Secret | Purpose | Where |
+|---|---|---|
+| Supabase `postgres` password | Database owner: migrations and role changes only (P6-03) | Owner's password manager; a git-ignored `.env.supabase` only while migrating |
+| `POSTGRES_PASSWORD` | The local Docker Compose Postgres (P6-02) | Owner's `.env` only |
+| smee.io channel URL | Forwards development webhooks to the laptop; anyone with it can read them | Development GitHub App settings and the owner's notes only |
+| Render deploy hook URL | Triggers a deploy (P7-04) | GitHub environment secret, when P7-04 adds it |
+
+**Startup check** (`redline/settings.py`, run first in the server's startup): the server refuses to start while any required setting is missing or malformed. It checks that the database URL is Postgres or SQLite, that the Client ID is not the numeric App ID, that the private key decodes to a PEM private key, that `AUTH_TOKEN_SECRET` has 32+ characters, that the two URLs are http(s), and that the retention is a whole number of at least 1. It lists every problem in one line by setting name, never by value, and uvicorn exits with code 3 ("Application startup failed"). On Render a new deploy that fails this way never gets traffic (health checks gate it), so the previous deploy keeps serving. Tests: `tests/test_settings.py`, including a real server process started with a missing secret, a log check over startup and a signed webhook at DEBUG level, and a check that every required setting is in `.env.example` and in this file. The request-time checks stay as a second line (for example the webhook still answers 500 without its secret).
+
+### Rotation
+
+General order: create the new value, put it in Render (Environment, edit, "Save and deploy"), confirm `/health` and the feature work, then revoke the old value. Write the new value to the password manager first.
+
+- **`GITHUB_WEBHOOK_SECRET`:** generate 32 random bytes as hex; set it in the GitHub App's settings (Webhook secret) and in Render at the same time. Deliveries in between fail with 401; redeliver them from the App's Advanced tab (P6-08 does this automatically).
+- **GitHub App private key:** generate a new key in the App's settings, base64 it on one line, set `GITHUB_APP_PRIVATE_KEY_BASE64`, deploy, confirm a review works, then delete the old key in the App's settings. Both keys work meanwhile (up to 25), so there is no downtime. Private keys never expire; GitHub keeps only the public half.
+- **`GITHUB_APP_CLIENT_SECRET`:** generate a new client secret in the App's settings, set it, deploy, confirm sign-in works, then delete the old one. Both work meanwhile.
+- **`AUTH_TOKEN_SECRET`:** set new 32+ random characters and deploy. Everyone signed in must sign in again (tokens last 1 hour anyway).
+- **`redline_app` password (inside `DATABASE_URL`):** in Supabase's SQL Editor run `ALTER ROLE redline_app WITH PASSWORD '<new>';` (do not save the query), update `DATABASE_URL` in Render and deploy, then run `scripts/check_db_security.py` with the new URL. Requests fail between the two steps, so do it while idle. If the pooler reports a circuit breaker or "Tenant or user not found", wait a minute and retry.
+- **Supabase `postgres` password:** reset it in the project's database settings. Only migrations use it; nothing to deploy.
+- **If a secret leaks:** rotate it as above at once, then check the logs (Render, GitHub App deliveries, Supabase) for use since the leak.
+
+Rules:
+
+- `.env`, `.env.*` (except `.env.example`), `*.pem` and `*.key` are git-ignored. Only `.env.example` with placeholders is committed.
+- The webhook secret is random with high entropy (32 random bytes, hex), generated on the owner's machine.
+- Secrets never appear in logs, test fixtures or docs.
 
 ## Database (Supabase, P6-03)
 
@@ -99,9 +134,3 @@ At every sign-in the API asks GitHub, with the user's token, which installations
 
 See [ADR-004](adr/ADR-004-dashboard-sign-in.md). The GitHub App's user authorization with state (CSRF) and PKCE S256; the flow cookie is HttpOnly, SameSite=Lax, path `/auth/github`, 10 minutes. The dashboard gets a single-use 60-second code (stored only as SHA-256) and swaps it for a 1-hour HS256 token kept in memory. The GitHub user token is used once to read the profile and never stored. The callback is set in the app's settings as "Redirect URI" (`http://127.0.0.1:8000/auth/github/callback` for development); wildcard matching, "Request user authorization (OAuth) during installation" and device flow stay off.
 
-Rules:
-
-- `.env`, `*.pem` and `*.key` are git-ignored. Only `.env.example` with empty placeholders is committed.
-- The webhook secret is random with high entropy (32 random bytes, hex), generated on the owner's machine.
-- Private keys never expire; GitHub keeps only the public half. Rotation: generate a new key, update `.env` or the host variable, confirm the app works, then delete the old key in the app settings. Up to 25 keys can exist at once, so rotation needs no downtime.
-- Secrets never appear in logs, test fixtures or docs.
