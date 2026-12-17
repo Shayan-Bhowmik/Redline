@@ -8,6 +8,7 @@ where it lives is listed in docs/security-config.md.
 import base64
 import binascii
 import os
+import re
 from collections.abc import Mapping
 
 from cryptography.exceptions import UnsupportedAlgorithm
@@ -47,6 +48,14 @@ def problems(env: Mapping[str, str] = os.environ) -> list[str]:
     for name in ("API_PUBLIC_URL", "DASHBOARD_URL"):
         if value(name) and not value(name).startswith(("https://", "http://")):
             found.append(f"{name} is not an http(s) URL")
+    preview = [value(n) for n in ("CORS_PREVIEW_VERCEL_PROJECT", "CORS_PREVIEW_VERCEL_SCOPE")]
+    if any(preview) and not all(
+        re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", v) for v in preview
+    ):
+        found.append(
+            "CORS_PREVIEW_VERCEL_PROJECT and CORS_PREVIEW_VERCEL_SCOPE must both be set,"
+            " lowercase letters, digits and hyphens"
+        )
     days = value("REVIEW_RETENTION_DAYS")  # optional, default 90
     if days and not (days.isdigit() and int(days) >= 1):
         found.append("REVIEW_RETENTION_DAYS is not a whole number of at least 1")

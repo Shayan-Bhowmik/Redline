@@ -115,3 +115,25 @@ def test_every_setting_is_documented() -> None:
     for name in REQUIRED:
         assert f"\n{name}=" in example, f"{name} missing from .env.example"
         assert f"`{name}`" in security, f"{name} missing from docs/security-config.md"
+
+
+@pytest.mark.parametrize(
+    ("project", "scope", "ok"),
+    [
+        ("redline-dashboard", "shayan-bhowmiks-projects", True),
+        ("", "", True),  # previews off
+        ("redline-dashboard", "", False),  # only one set
+        ("Redline", "shayan-bhowmiks-projects", False),  # Vercel slugs are lowercase
+        ("redline-dashboard", ".*", False),
+    ],
+)
+def test_preview_settings(
+    valid_settings: dict[str, str], project: str, scope: str, ok: bool
+) -> None:
+    env = {
+        **valid_settings,
+        "DATABASE_URL": "sqlite:///x.db",
+        "CORS_PREVIEW_VERCEL_PROJECT": project,
+        "CORS_PREVIEW_VERCEL_SCOPE": scope,
+    }
+    assert (problems(env) == []) is ok

@@ -31,3 +31,25 @@ Render sets `PORT=10000`; the image listens on `$PORT`. Render also sets `WEB_CO
 Migrations: there is no pre-deploy command on free, so the owner runs `alembic upgrade head` as `postgres` from their machine (P6-03 steps) before deploying code that needs a new migration. P7-04 may automate this.
 
 Production URL: https://redline-api-b9tc.onrender.com (health: `/health`). Warm response: 0.23 s (2026-12-17). Measured cold start: 22.4 s to HTTP 200 after 20+ minutes idle (2026-12-17, one sample).
+
+## Dashboard on Vercel (P6-06)
+
+Facts from Vercel's docs, read 2026-12-17 (vercel.com/docs/plans/hobby 2026-11-12, /pricing, /legal/terms 2026-10-19, /docs/limits 2026-12-10, /limits/fair-use-guidelines 2026-12-15, deployment-protection/vercel-authentication 2026-12-15, /project-configuration/git-configuration, /deployments/generated-urls, /deployments/promoting-a-deployment, /environment-variables, /headers/response-headers, /builds/configure-a-build, /monorepos):
+
+- **Cost:** Hobby is free; "you are limited to the usage caps and cannot purchase additional usage". Going over a limit pauses the feature (30 days) or the team; Vercel "may terminate your account" for exceeding limits. Card details appear only when upgrading to Pro. **Never add a payment method or upgrade.**
+- **Terms:** Hobby is for "personal or non-commercial use" only; Vercel may disable a Hobby deployment without notice. Hobby content may be used to train Vercel's AI models (Terms section 3; the repository is public anyway). A Hobby project cannot connect to a repository owned by a GitHub organization (this one is owned by a personal account).
+- **Limits that matter:** 100 GB data transfer and 1M CDN requests per month, 100 deployments per day, one build at a time, 45-minute builds.
+- **Previews:** new projects start with Vercel Authentication (Standard Protection): preview deployments need a Vercel login. Preview and generated URLs get `X-Robots-Tag: noindex`.
+
+Project settings:
+
+| Setting | Value | Why |
+|---|---|---|
+| Git repository | `Shayan-Bhowmik/Redline` (Vercel's GitHub app on this repository only) | Preview deployment for every pushed branch |
+| Root Directory | `apps/dashboard` | `vercel.json` and `package.json` are there |
+| Framework preset | Next.js | Vercel runs `npm run build`, so `prebuild` (fetches the Satoshi font, hash-pinned) and `postbuild` run |
+| Environment variables (Production and Preview) | `NEXT_PUBLIC_API_URL=https://redline-api-b9tc.onrender.com`; `NEXT_PUBLIC_SITE_URL=<production URL>` | Inlined at build time; a change needs a new deployment |
+| `git.deploymentEnabled` in `vercel.json` | `{"main": false}` | Pushes to `main` build nothing, so production changes only by the owner's action (now: Promote to Production; from P7-05: the approval-gated workflow). Every other branch still gets a preview |
+| Headers | `vercel.json` | See security-config.md "Dashboard security headers" |
+
+Promote to Production rebuilds the deployment with the Production environment variables. The CORS allowlist on Render must list the production URL (`CORS_ALLOWED_ORIGINS`), and `CORS_PREVIEW_VERCEL_PROJECT` / `CORS_PREVIEW_VERCEL_SCOPE` let per-commit previews call the API. Sign-in always returns to `DASHBOARD_URL` (production), so signing in from a preview lands on production: shortcut, revisit in P7-09.

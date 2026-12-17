@@ -7,6 +7,8 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -15,7 +17,7 @@ from test_auth import bearer, client, env  # noqa: F401  (env: autouse fixture)
 
 from redline import auth, worker
 from redline.db import session_scope
-from redline.main import allowed_origins, app
+from redline.main import allowed_origins, app, preview_origin_regex
 from redline.models import Finding, Job, Repository, Review
 
 ORIGIN = "http://localhost:3000"  # tests/conftest.py sets CORS_ALLOWED_ORIGINS to this
@@ -310,3 +312,61 @@ def test_allowlist_setting(
     else:
         monkeypatch.setenv("CORS_ALLOWED_ORIGINS", setting)
     assert allowed_origins() == origins
+
+
+# --- Vercel preview origins (P6-06) ---------------------------------------------------------
+
+SCOPE = "shayan-bhowmiks-projects"
+
+
+def preview_app(monkeypatch: pytest.MonkeyPatch, project: str, scope: str) -> TestClient:
+    """The same middleware settings as redline.main, built with these preview settings."""
+    monkeypatch.setenv("CORS_PREVIEW_VERCEL_PROJECT", project)
+    monkeypatch.setenv("CORS_PREVIEW_VERCEL_SCOPE", scope)
+    web = FastAPI()
+    web.add_middleware(
+        CORSMiddleware,
+        allow_origins=[],
+        allow_origin_regex=preview_origin_regex(),
+        allow_methods=["GET"],
+        allow_headers=["Authorization"],
+    )
+    web.get("/ping")(lambda: {"ok": True})
+    return TestClient(web)
+
+
+@pytest.mark.parametrize(
+    ("origin", "allowed"),
+    [
+        (f"https://redline-dashboard-a1b2c3d4e-{SCOPE}.vercel.app", True),  # per-commit preview
+        (f"https://redline-dashboard-git-main-{SCOPE}.vercel.app", False),  # branch URL
+        # another account whose scope ends with ours, via its branch URL
+        (f"https://redline-dashboard-git-main-x-{SCOPE}.vercel.app", False),
+        (f"https://redline-dashboard-a1b2c3d4e-x-{SCOPE}.vercel.app", False),
+        (f"https://other-app-a1b2c3d4e-{SCOPE}.vercel.app", False),  # another project of ours
+        (f"http://redline-dashboard-a1b2c3d4e-{SCOPE}.vercel.app", False),  # not HTTPS
+        (f"https://redline-dashboard-a1b2c3d4e-{SCOPE}.vercel.app.evil.example", False),
+        (f"https://redline-dashboard-a1b2c3d4ex{SCOPE}.vercel.app", False),  # dots and dashes
+    ],
+)
+def test_only_this_projects_commit_previews_are_allowed(
+    monkeypatch: pytest.MonkeyPatch, origin: str, allowed: bool
+) -> None:
+    client = preview_app(monkeypatch, "redline-dashboard", SCOPE)
+    preflight = client.options(
+        "/ping", headers={"Origin": origin, "Access-Control-Request-Method": "GET"}
+    )
+    assert (preflight.headers.get("access-control-allow-origin") == origin) is allowed
+
+
+def test_no_preview_origins_unless_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CORS_PREVIEW_VERCEL_PROJECT", raising=False)
+    monkeypatch.delenv("CORS_PREVIEW_VERCEL_SCOPE", raising=False)
+    assert preview_origin_regex() is None
+
+
+def test_app_uses_the_preview_pattern() -> None:
+    cors = next(
+        m for m in app.user_middleware if getattr(m.cls, "__name__", "") == "CORSMiddleware"
+    )
+    assert "allow_origin_regex" in cors.kwargs
