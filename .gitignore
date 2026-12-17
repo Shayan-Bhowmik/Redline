@@ -56,3 +56,6 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Settings backups (P6-10): keep them out of the repository
+settings-backup*.json
