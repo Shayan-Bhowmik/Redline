@@ -63,3 +63,16 @@ Checked 2026-12-17: production serves the `vercel.json` headers and Vercel's HST
 A webhook that arrives while the service sleeps wakes it, but GitHub gives up after 10 seconds and does not retry. The backend asks GitHub to redeliver such deliveries itself: about 30 seconds after startup, then every 5 minutes while awake (details in security-config.md, "Webhook verification"). Expected: a pull request opened while the service sleeps gets its review within about 2 minutes (wake-up, then the first redelivery pass). In the app's **Advanced → Recent Deliveries** this shows as a failed delivery followed by a successful redelivery with the same GUID; Render's log shows `asked GitHub to redeliver delivery id=...`. If Render instead holds the request and passes it on after waking, the original is processed and nothing is redelivered.
 
 The dashboard shows "waking the server" when an API call takes more than 2.5 seconds, and keeps retrying for up to 90 seconds.
+
+## Keep-alive and uptime check (P6-09)
+
+Facts read 2026-12-17:
+- **Supabase** (docs/guides/platform/free-project-pausing, /pricing): a Free project is paused after 7 days without "sufficient user database activity"; "a few user requests to the database each day" is typically enough. The docs do not say whether pooler connections count. The owner gets a warning email about a week before, and a paused project can be resumed from the dashboard for up to 1 year, with its data.
+- **GitHub Actions** (actions/.../disabling-and-enabling-a-workflow, usage-limits-billing-and-administration, workflow-syntax on.schedule): standard runners are free for public repositories; scheduled runs use the default branch, can be delayed or dropped under load (busiest at the top of the hour), and "in a public repository, scheduled workflows are automatically disabled when no repository activity has occurred in 60 days". A scheduled run is not repository activity.
+
+Workflows:
+- `.github/workflows/keepalive.yml`, daily at 05:41 UTC: `GET /health/db` (runs `SELECT 1`), 5 tries 20 s apart for the cold start. The request also wakes the backend, whose worker polls the job table every 2 seconds for the ~15 minutes it stays awake, so the database sees real queries every day.
+- `.github/workflows/uptime.yml`, hourly at :17: the dashboard and `/health` must answer 2xx, with 4 tries 15 s apart. Down: opens one issue titled "Uptime: Redline is down" (never a second while one is open) and the run fails. Up: closes that issue with a comment. Run it by hand with **simulate_outage** ticked to test: it also checks a path that always answers 404.
+- Render cost: each hourly check wakes the backend for about 15 minutes, roughly 190 instance hours a month of the free 750.
+
+**If the workflows stop:** after 60 days with no commits, GitHub disables both. Repository → **Actions** → pick the workflow in the left list → **Enable workflow** (or `gh workflow enable keepalive.yml` and `gh workflow enable uptime.yml`). If Supabase paused meanwhile: Supabase dashboard → the project → **Resume project**.

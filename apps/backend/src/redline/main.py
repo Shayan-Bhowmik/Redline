@@ -10,6 +10,8 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 
@@ -106,6 +108,21 @@ def health() -> dict[str, str]:
     """Liveness for the container and the host: answers without touching the database, so a
     database outage does not get the service restarted (that check is /health/db, P6-09)."""
     return {"status": "ok"}
+
+
+@app.get("/health/db", include_in_schema=False)
+def health_db(factory: SessionFactory) -> JSONResponse:
+    """One trivial query, for the daily keep-alive (P6-09): a request to the sleeping service
+    wakes it, and the query (plus the worker's polling while awake) is database activity, so
+    Supabase does not pause the free project."""
+    try:
+        with factory() as session:
+            session.execute(text("SELECT 1"))
+    except Exception as exc:
+        # Only the error type: driver messages can name the host and the user.
+        logger.error("database health check failed: %s", type(exc).__name__)
+        return JSONResponse({"status": "unavailable"}, status_code=503)
+    return JSONResponse({"status": "ok"})
 
 
 @app.post("/webhook", status_code=202)
