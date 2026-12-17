@@ -1,0 +1,22 @@
+name: Database keep-alive
+
+# Once a day: Supabase pauses a free project after 7 days with too little database activity.
+# The request wakes the sleeping backend and runs one query; while awake, the worker's queue
+# polling adds more activity (P6-09).
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Query the database through the API
+        # 5 tries, up to 60 s each, 20 s apart: covers the backend's cold start.
+        run: |
+          curl -fsS --max-time 60 --retry 4 --retry-delay 20 --retry-all-errors \
+            https://redline-api-b9tc.onrender.com/health/db

@@ -132,6 +132,12 @@ At every sign-in the API asks GitHub, with the user's token, which installations
 - **Input validation:** path IDs must be 1 to 2^31-1 (422 otherwise, never an SQL overflow); the settings body is strict (`enabled` must be a JSON boolean), at most 64 KB, and checked by the same rules as `.redline.yml`; query values are bounded (`limit` 1 to 100, `status` and `range` from fixed lists); cursors that do not decode give 400.
 - **Tests:** `apps/backend/tests/test_api_security.py`. It fails when a route is added without being listed as public by design or probed for cross-tenant access.
 
+## Scheduled workflows (P6-09)
+
+- `keepalive.yml`: `permissions: {}` and no checkout; it only calls `GET /health/db`, which answers `{"status": "ok"}` or 503 `{"status": "unavailable"}` and logs only the error type, never the driver message (it can name the host and user).
+- `uptime.yml`: `contents: read` and `issues: write` only, so the job token can open and close its issue. Checkout is pinned to a full SHA with `persist-credentials: false`. URLs are public and hardcoded; no secrets are used.
+- Shortcut: the issue is found by its exact title, so a person opening an issue with that title would see it closed on the next passing run.
+
 ## Dashboard security headers (P6-06)
 
 Set for every path by `apps/dashboard/vercel.json` (Vercel adds `Strict-Transport-Security: max-age=63072000` itself):

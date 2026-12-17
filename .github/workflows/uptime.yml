@@ -1,0 +1,43 @@
+name: Uptime check
+
+# Every hour (off the busy top of the hour): the dashboard and the API must answer. A failure
+# opens one issue; the next passing run closes it (P6-09).
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      simulate_outage:
+        description: "Check a URL that always fails, to test the issue flow"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Check the site and API
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # A path the API does not have: it answers 404, so the check fails on purpose.
+          EXTRA: ${{ inputs.simulate_outage && 'https://redline-api-b9tc.onrender.com/simulated-outage' || '' }}
+        run: |
+          bash .github/scripts/uptime.sh \
+            https://redline-dashboard-alpha.vercel.app/ \
+            https://redline-api-b9tc.onrender.com/health \
+            ${EXTRA:+"$EXTRA"}
