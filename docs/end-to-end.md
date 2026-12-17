@@ -82,3 +82,13 @@ You need the root `.env` with the development app's values (`GITHUB_APP_CLIENT_I
 8. Commit the new fixture file with the rest of the change. CI runs the same replay with no GitHub access.
 
 Leave the demo pull request open; it shows what Redline posts.
+
+## Production run (P6-07)
+
+The same pull request flow against the hosted stack: GitHub → Render (`https://redline-api-b9tc.onrender.com/webhook`) → Supabase job queue → worker → review by `redline-gate[bot]`, then the review in the dashboard at `https://redline-dashboard-alpha.vercel.app`.
+
+1. Install the production app **Redline Gate** on `redline-sandbox` only (Only select repositories).
+2. Wake the backend first: the free Render service sleeps after 15 minutes, and GitHub gives up on a delivery after 10 seconds without retrying. Until P6-08 adds automatic redelivery, a delivery that hit a sleeping service must be redelivered by hand (app settings → Advanced → Recent Deliveries → Redeliver).
+3. Do not run the local backend and smee at the same time: the development app is also installed on the sandbox and would post a second review.
+4. Open the pull request from a new branch with the files in `sandbox/e2e/`. Expected: the same six inline comments as above, by `redline-gate[bot]`.
+5. Sign out of the dashboard and sign in again (installations are read at sign-in), then open Reviews.
