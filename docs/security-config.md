@@ -63,6 +63,7 @@ Every setting the API reads. Production values live only in the Render service's
 | `API_PUBLIC_URL` | No | Yes | Where GitHub sends users back after sign-in (this API) | `.env` | Render variable: the onrender.com URL |
 | `DASHBOARD_URL` | No | Yes | Where the API sends users after sign-in; fixed by configuration, so the callback cannot be an open redirect | `.env` | Render variable: the Vercel URL (P6-06) |
 | `CORS_ALLOWED_ORIGINS` | No | Yes | Dashboard origins allowed to call the API from a browser (P4-08) | `.env` | Render variable (P6-06) |
+| `CORS_PREVIEW_VERCEL_PROJECT`, `CORS_PREVIEW_VERCEL_SCOPE` | No | No (both or neither) | Also allow the dashboard's Vercel preview deployments, per-commit URLs only (P6-06) | unset | Render variables: the Vercel project name and the account's scope slug |
 | `REVIEW_RETENTION_DAYS` | No | No (90) | Days to keep reviews (FR-33) | `.env` | Render variable if changed |
 | `PORT`, `WEB_CONCURRENCY` | No | Set by Render | Listening port; ignored worker count (the image pins one process) | - | Render |
 
@@ -125,10 +126,20 @@ At every sign-in the API asks GitHub, with the user's token, which installations
 
 ## API protections (P4-08)
 
-- **CORS allowlist:** browsers may call the API only from the origins in `CORS_ALLOWED_ORIGINS` (exact scheme, host and port, comma-separated, read at startup). Unset allows none and `*` is ignored. Methods GET, POST and PUT; headers `Authorization` and `Content-Type`; no credentials (the API takes a bearer token, never cookies, across origins). A preflight from any other origin gets 400 and no `Access-Control-Allow-Origin`. Production sets it to the Vercel URL (P6-06); preview domains come with P7-09.
+- **CORS allowlist:** browsers may call the API only from the origins in `CORS_ALLOWED_ORIGINS` (exact scheme, host and port, comma-separated, read at startup). Unset allows none and `*` is ignored. Methods GET, POST and PUT; headers `Authorization` and `Content-Type`; no credentials (the API takes a bearer token, never cookies, across origins). A preflight from any other origin gets 400 and no `Access-Control-Allow-Origin`. Production sets it to the Vercel production URL (P6-06). Preview deployments are allowed by pattern when `CORS_PREVIEW_VERCEL_PROJECT` and `CORS_PREVIEW_VERCEL_SCOPE` are set: only `https://<project>-<9 letters/digits>-<scope>.vercel.app`, the per-commit preview URLs of that one project in that one account. Branch URLs (`<project>-git-<branch>-<scope>.vercel.app`) are not allowed: another account whose scope ends in `-<scope>` could produce one that matches, while the random 9-character part cannot be chosen. Tests in `test_api_security.py` cover that case.
 - **Rate limit:** 120 requests per signed-in user per minute (sliding window), then 429 with `Retry-After`. Counted after the token is checked, in the process's memory: right for one Render instance. Reruns also count toward the 20 reviews per repository per day.
 - **Input validation:** path IDs must be 1 to 2^31-1 (422 otherwise, never an SQL overflow); the settings body is strict (`enabled` must be a JSON boolean), at most 64 KB, and checked by the same rules as `.redline.yml`; query values are bounded (`limit` 1 to 100, `status` and `range` from fixed lists); cursors that do not decode give 400.
 - **Tests:** `apps/backend/tests/test_api_security.py`. It fails when a route is added without being listed as public by design or probed for cross-tenant access.
+
+## Dashboard security headers (P6-06)
+
+Set for every path by `apps/dashboard/vercel.json` (Vercel adds `Strict-Transport-Security: max-age=63072000` itself):
+
+- `Content-Security-Policy`: `default-src 'self'`; scripts and styles from the site only, plus inline (`'unsafe-inline'`); images `'self' data:`; fonts `'self'` (all fonts are self-hosted); `connect-src 'self'` and the Render API only; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'`; `upgrade-insecure-requests`. Shortcut: `'unsafe-inline'` for scripts, because a static export cannot add per-request nonces and Next.js writes inline scripts into every page; revisit with build-time script hashes in P8-03. React escapes all API data (no raw HTML), so an injected script needs a bug first.
+- `X-Frame-Options: DENY` (older browsers; CSP `frame-ancestors` for the rest), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` turning off camera, microphone, geolocation, payment and USB, `Cross-Origin-Opener-Policy: same-origin`.
+- If the API URL changes, update `connect-src` in `vercel.json` too, or the dashboard cannot reach it.
+
+Checked locally (2026-12-17) by serving the export with these exact headers (API host swapped for the local mock): landing with the 3D hero, sign-in, overview, analytics, repositories, reviews and a review detail loaded with no CSP violations and no console errors.
 
 ## Dashboard sign-in (P4-03)
 
