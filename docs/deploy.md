@@ -48,8 +48,12 @@ Project settings:
 | Git repository | `Shayan-Bhowmik/Redline` (Vercel's GitHub app on this repository only) | Preview deployment for every pushed branch |
 | Root Directory | `apps/dashboard` | `vercel.json` and `package.json` are there |
 | Framework preset | Next.js | Vercel runs `npm run build`, so `prebuild` (fetches the Satoshi font, hash-pinned) and `postbuild` run |
-| Environment variables (Production and Preview) | `NEXT_PUBLIC_API_URL=https://redline-api-b9tc.onrender.com`; `NEXT_PUBLIC_SITE_URL=<production URL>` | Inlined at build time; a change needs a new deployment |
+| Environment variables (Production and Preview) | `NEXT_PUBLIC_API_URL=https://redline-api-b9tc.onrender.com`; `NEXT_PUBLIC_SITE_URL=https://redline-dashboard-alpha.vercel.app`, both of type Config, not Secret (they are public; a saved Secret cannot be changed to Config, only deleted and re-added) | Inlined at build time; a change needs a new deployment |
 | `git.deploymentEnabled` in `vercel.json` | `{"main": false}` | Pushes to `main` build nothing, so production changes only by the owner's action (now: Promote to Production; from P7-05: the approval-gated workflow). Every other branch still gets a preview |
 | Headers | `vercel.json` | See security-config.md "Dashboard security headers" |
 
 Promote to Production rebuilds the deployment with the Production environment variables. The CORS allowlist on Render must list the production URL (`CORS_ALLOWED_ORIGINS`), and `CORS_PREVIEW_VERCEL_PROJECT` / `CORS_PREVIEW_VERCEL_SCOPE` let per-commit previews call the API. Sign-in always returns to `DASHBOARD_URL` (production), so signing in from a preview lands on production: shortcut, revisit in P7-09.
+
+Production (2026-12-17): project `redline-dashboard`, production URL https://redline-dashboard-alpha.vercel.app (the plain name was taken), scope slug `shayan-bhowmiks-projects`. The import made the first production deployment even with `"main": false`. On Render, settings go under **Environment Variables**, not **Secret Files**: Secret Files become files under `/etc/secrets/` and the app does not read them.
+
+Checked 2026-12-17: production serves the `vercel.json` headers and Vercel's HSTS; previews redirect to Vercel login; the API answers CORS for the production origin and a per-commit preview origin, and not for a branch URL or another site; `/auth/github/login` redirects to GitHub with PKCE; an unsigned webhook gets 401.
