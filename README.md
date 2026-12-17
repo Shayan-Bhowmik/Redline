@@ -43,7 +43,7 @@ Measure rule precision on the labeled corpus (prints the table and saves `docs/e
 
 Install the git hooks once: `uv run pre-commit install` (runs ruff, mypy and pytest on commit).
 
-Run the API locally: `uv run --env-file ../../.env uvicorn redline.main:app --host 127.0.0.1 --port 8000` (needs `GITHUB_WEBHOOK_SECRET` in the root `.env`). To receive real GitHub webhooks, see [docs/local-webhooks.md](docs/local-webhooks.md).
+Run the API locally: `uv run --env-file ../../.env uvicorn redline.main:app --host 127.0.0.1 --port 8000` (needs every required setting from `.env.example` in the root `.env`; the server refuses to start and names any that are missing or malformed). To receive real GitHub webhooks, see [docs/local-webhooks.md](docs/local-webhooks.md).
 
 ### Backend container (P6-01)
 

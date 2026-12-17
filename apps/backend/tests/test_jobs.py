@@ -166,7 +166,9 @@ def test_stuck_running_job_recovered_fresh_one_left_alone(
 
 
 def test_restart_resumes_pending_and_stuck_jobs(
-    migrated_factory: sessionmaker[Session], ran: list[dict[str, Any]]
+    migrated_factory: sessionmaker[Session],
+    ran: list[dict[str, Any]],
+    valid_settings: dict[str, str],
 ) -> None:
     real_now = datetime.now(UTC)
     pending = add_job(migrated_factory, run_after=real_now)

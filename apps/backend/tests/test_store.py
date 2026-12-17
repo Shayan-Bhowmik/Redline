@@ -122,7 +122,9 @@ def test_cleanup_removes_reviews_past_the_retention_window(
         delete_old_reviews(migrated_factory, NOW)
 
 
-def test_startup_deletes_old_reviews(migrated_factory: sessionmaker[Session]) -> None:
+def test_startup_deletes_old_reviews(
+    migrated_factory: sessionmaker[Session], valid_settings: dict[str, str]
+) -> None:
     save_review(JOB, FINDINGS, None, 10, migrated_factory, datetime.now(UTC) - timedelta(days=91))
     with TestClient(web):  # entering the client runs the lifespan startup
         pass

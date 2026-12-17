@@ -234,7 +234,9 @@ def test_webhook_rejects_get() -> None:
     assert client.get("/webhook").status_code == 405
 
 
-def test_startup_deletes_old_deliveries(migrated_factory: sessionmaker[Session]) -> None:
+def test_startup_deletes_old_deliveries(
+    migrated_factory: sessionmaker[Session], valid_settings: dict[str, str]
+) -> None:
     with session_scope(migrated_factory) as session:
         old = datetime.now(UTC) - timedelta(days=8)
         session.add(Delivery(delivery_id="old", event="pull_request", received_at=old))
@@ -244,7 +246,10 @@ def test_startup_deletes_old_deliveries(migrated_factory: sessionmaker[Session])
 
 
 def test_startup_survives_cleanup_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    valid_settings: dict[str, str],
 ) -> None:
     from redline.db import session_factory
 

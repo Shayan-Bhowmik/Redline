@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 from collections.abc import Callable, Iterator
@@ -30,6 +31,32 @@ def private_key() -> str:
         serialization.PrivateFormat.TraditionalOpenSSL,
         serialization.NoEncryption(),
     ).decode()
+
+
+# Placeholder values that pass redline.settings.check(); never real secrets.
+TEST_SETTINGS = {
+    "GITHUB_APP_CLIENT_ID": "Iv23liTEST",
+    "GITHUB_APP_SLUG": "redline-test",
+    "GITHUB_WEBHOOK_SECRET": "test-webhook-secret",
+    "GITHUB_APP_CLIENT_SECRET": "test-client-secret",
+    "AUTH_TOKEN_SECRET": "test-auth-token-secret-0123456789abcdef",
+    "API_PUBLIC_URL": "http://127.0.0.1:8000",
+    "DASHBOARD_URL": "http://localhost:3000",
+    "CORS_ALLOWED_ORIGINS": "http://localhost:3000",
+}
+
+
+@pytest.fixture
+def valid_settings(monkeypatch: pytest.MonkeyPatch, private_key: str) -> dict[str, str]:
+    """Every setting the startup check needs; values a test already set are kept."""
+    values = {
+        **TEST_SETTINGS,
+        "GITHUB_APP_PRIVATE_KEY_BASE64": base64.b64encode(private_key.encode()).decode(),
+    }
+    for name, value in values.items():
+        if not os.environ.get(name):
+            monkeypatch.setenv(name, value)
+    return {name: os.environ[name] for name in values}
 
 
 @pytest.fixture

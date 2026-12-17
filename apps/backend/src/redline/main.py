@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 
-from redline import api, auth
+from redline import api, auth, settings
 from redline.db import session_factory
 from redline.deliveries import delete_old_deliveries, record_delivery
 from redline.events import bot_login, review_job, skip_reason
@@ -27,6 +27,7 @@ logger = logging.getLogger("redline.webhook")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    settings.check()  # stop here, before any work, if a setting is missing or malformed
     # shortcut: cleanup runs only at startup (Render restarts after every sleep); P1-09's worker
     # can run it periodically if the service ever stays up for days.
     try:
