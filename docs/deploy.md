@@ -76,3 +76,18 @@ Workflows:
 - Render cost: each hourly check wakes the backend for about 15 minutes, roughly 190 instance hours a month of the free 750.
 
 **If the workflows stop:** after 60 days with no commits, GitHub disables both. Repository → **Actions** → pick the workflow in the left list → **Enable workflow** (or `gh workflow enable keepalive.yml` and `gh workflow enable uptime.yml`). If Supabase paused meanwhile: Supabase dashboard → the project → **Resume project**.
+
+## Settings backup (P6-10)
+
+Supabase Free has no automatic backups. The only data a person types in is each repository's on/off switch and settings (dashboard → Repositories → Settings); reviews come back with the next pull request. `apps/backend/scripts/settings_backup.py` exports them to JSON and restores them.
+
+Run from `apps/backend` with the production `DATABASE_URL` (the `redline_app` connection string from your password manager) in a `.env` file outside the repository, for example `C:\Users\Admin\Documents\redline-prod.env`:
+
+```
+uv run --env-file C:\Users\Admin\Documents\redline-prod.env python scripts/settings_backup.py export C:\Users\Admin\Documents\settings-backup.json
+uv run --env-file C:\Users\Admin\Documents\redline-prod.env python scripts/settings_backup.py import C:\Users\Admin\Documents\settings-backup.json
+```
+
+- Export: `exported N repositories to ...`. The file has repository names, IDs, switches and settings, no secrets; still keep it outside the repository (`settings-backup*.json` is git-ignored).
+- Import checks every entry first (the same check as the dashboard) and changes nothing if one is invalid. It restores repositories by GitHub repository ID; ones not in the database yet are listed as skipped: sign in to the dashboard once (that syncs them) and import again.
+- When: after changing settings in the dashboard, and before anything risky to the database.
