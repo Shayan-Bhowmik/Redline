@@ -35,6 +35,7 @@ EXPOSE 8000
 # Liveness only (no database); slim has no curl, so Python does the request.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/health', timeout=4)"]
-# One process: the review worker is a thread inside it (PRD), so never add --workers.
+# One process: the review worker is a thread inside it (PRD). --workers 1 is explicit because
+# uvicorn otherwise takes the count from WEB_CONCURRENCY, which Render sets on new services.
 # PORT comes from the host (Render sets it); exec keeps uvicorn as PID 1 to receive SIGTERM.
-CMD ["sh", "-c", "exec uvicorn redline.main:app --host 0.0.0.0 --port \"$PORT\""]
+CMD ["sh", "-c", "exec uvicorn redline.main:app --host 0.0.0.0 --port \"$PORT\" --workers 1"]

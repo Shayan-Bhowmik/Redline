@@ -47,7 +47,7 @@ Run the API locally: `uv run --env-file ../../.env uvicorn redline.main:app --ho
 
 ### Backend container (P6-01)
 
-`apps/backend/Dockerfile` builds the production image: two stages on `python:3.12-slim` (pinned by digest), dependencies installed from `uv.lock` with uv, no dev tools, running as the unprivileged user `redline` (uid 10001). Only `src/`, `migrations/` and the project files are sent to Docker (`.dockerignore` is an allow-list, so `.env` and local databases never enter the image). It listens on `$PORT` (default 8000) and has a Docker health check on `GET /health`, which answers without touching the database. Run it as a single process: the review worker is a thread inside it.
+`apps/backend/Dockerfile` builds the production image: two stages on `python:3.12-slim` (pinned by digest), dependencies installed from `uv.lock` with uv, no dev tools, running as the unprivileged user `redline` (uid 10001). Only `src/`, `migrations/` and the project files are sent to Docker (`.dockerignore` is an allow-list, so `.env` and local databases never enter the image). It listens on `$PORT` (default 8000) and has a Docker health check on `GET /health`, which answers without touching the database. Run it as a single process: the review worker is a thread inside it (the command pins `--workers 1`, since uvicorn would otherwise follow `WEB_CONCURRENCY`). Hosting on Render: [docs/deploy.md](docs/deploy.md).
 
 ```bash
 cd apps/backend
