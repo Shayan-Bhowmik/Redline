@@ -8,11 +8,19 @@ from redline.db import session_factory
 from redline.main import app
 
 
-def test_health_answers_without_auth_or_database() -> None:
+def test_health_answers_without_auth_or_database(monkeypatch: pytest.MonkeyPatch) -> None:
     # No lifespan (no `with`): no database, no worker; /health must still answer.
+    monkeypatch.delenv("RENDER_GIT_COMMIT", raising=False)
     response = TestClient(app).get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "commit": "unknown"}
+
+
+def test_health_reports_the_deployed_commit(monkeypatch: pytest.MonkeyPatch) -> None:
+    # P7-04: the deploy job polls this until it shows the approved commit.
+    sha = "d571314d89434a3651210260cf2f477ae7dc0560"
+    monkeypatch.setenv("RENDER_GIT_COMMIT", sha)
+    assert TestClient(app).get("/health").json()["commit"] == sha
 
 
 def test_health_stays_out_of_the_api_schema() -> None:

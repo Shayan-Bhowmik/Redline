@@ -32,6 +32,18 @@ Migrations: there is no pre-deploy command on free, so the owner runs `alembic u
 
 Production URL: https://redline-api-b9tc.onrender.com (health: `/health`). Warm response: 0.23 s (2026-12-17). Measured cold start: 22.4 s to HTTP 200 after 20+ minutes idle (2026-12-17, one sample).
 
+## Production deploys with approval (P7-04)
+
+Every push to `main` runs CI; after the image is published (P7-03), the `deploy` job in `ci.yml` waits for the owner's approval in the GitHub environment **`production`**, then:
+1. calls Render's deploy hook with `ref=<commit>`, so Render builds and deploys exactly that commit from the public repository (200: started; 202: queued behind a running deploy; anything else fails the job);
+2. polls `/health` every 15 seconds (up to about 25 minutes, job timeout 30) until its `commit` field equals the approved commit. `/health` reports `RENDER_GIT_COMMIT`, which Render sets to the deployed commit (`unknown` outside Render).
+
+Decision (owner, 2026-12-18): Render builds the commit instead of pulling the GHCR image. Render can deploy public GHCR images without credentials (deploy hook `imgURL=`, which must match the service's image URL), but only on an image-backed service, and Render's docs do not say a Git-backed service can be switched; a new service would change the backend URL in the GitHub App, Vercel, the CSP, CORS and the scheduled workflows. Consequence: the running image is built from the same commit as the scanned GHCR image but is not byte-identical (the runtime stage runs `apt-get upgrade`).
+
+Render facts (render.com/docs/deploy-hooks, /deploys, /health-checks, read 2026-12-18): the hook URL is a secret ("Regenerate hook" if it leaks); `ref` takes a full or short SHA and disables automatic deploys; a deploy whose new instance does not pass health checks within 15 minutes is cancelled and the old version keeps serving. GitHub facts (docs.github.com, "Managing environments for deployment" and "Deployments and environments", read 2026-12-18): on the Free plan required reviewers work for public repositories; an environment secret is available only to jobs that reference the environment and only after approval; "Prevent self-review" would stop the person who pushed from approving, so it stays off (the owner is the only reviewer). The docs state no approval timeout.
+
+Known limit: approving an older waiting run after a newer one was deployed would roll production back to the older commit. Approve the newest run, and reject older ones.
+
 ## Dashboard on Vercel (P6-06)
 
 Facts from Vercel's docs, read 2026-12-17 (vercel.com/docs/plans/hobby 2026-11-12, /pricing, /legal/terms 2026-10-19, /docs/limits 2026-12-10, /limits/fair-use-guidelines 2026-12-15, deployment-protection/vercel-authentication 2026-12-15, /project-configuration/git-configuration, /deployments/generated-urls, /deployments/promoting-a-deployment, /environment-variables, /headers/response-headers, /builds/configure-a-build, /monorepos):

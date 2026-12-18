@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]  # after a merge: the same checks, then the image is published (P7-03)
+    branches: [main]  # after a merge: the same checks, publish (P7-03), approved deploy (P7-04)
 
 permissions:
   contents: read
@@ -202,3 +202,46 @@ jobs:
           digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image:$GITHUB_SHA" | grep "^$image@")
           docker logout ghcr.io
           echo "Published \`$image:$GITHUB_SHA\` as \`$digest\`" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy backend to Render
+    if: github.event_name == 'push'
+    needs: [publish]
+    runs-on: ubuntu-latest
+    # The job waits here until the owner approves it (environment "production": required
+    # reviewer, main only). The deploy hook URL is a secret of that environment alone.
+    environment:
+      name: production
+      url: https://redline-api-b9tc.onrender.com/health
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    timeout-minutes: 30
+    permissions: {}
+    env:
+      HEALTH_URL: https://redline-api-b9tc.onrender.com/health
+    steps:
+      # Render builds this exact commit from the public repository (`ref`). Deploying the GHCR
+      # image would need a new image-backed Render service with a new URL (owner's call, P7-04).
+      - name: Ask Render to deploy this commit
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          [ -n "$HOOK" ] || { echo "::error::RENDER_DEPLOY_HOOK is not set in the production environment"; exit 1; }
+          code=$(curl -sS -o response.json -w '%{http_code}' -X POST "$HOOK&ref=$GITHUB_SHA")
+          echo "Render answered HTTP $code: $(cat response.json)"
+          # 200: deploy started; 202: another deploy is running, this one waits behind it.
+          [ "$code" = 200 ] || [ "$code" = 202 ]
+      - name: Wait until /health reports this commit
+        run: |
+          for i in $(seq 1 100); do
+            running=$(curl -sS --max-time 60 "$HEALTH_URL" | jq -r '.commit // empty' 2>/dev/null || true)
+            if [ "$running" = "$GITHUB_SHA" ]; then
+              echo "Render is serving $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "check $i: running ${running:-nothing yet}, waiting for $GITHUB_SHA"
+            sleep 15
+          done
+          echo "::error::$GITHUB_SHA was not live after the wait; Render keeps the old version when a deploy fails"
+          exit 1
