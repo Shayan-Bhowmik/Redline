@@ -106,8 +106,10 @@ SessionFactory = Annotated[sessionmaker[Session], Depends(session_factory)]
 @app.get("/health", include_in_schema=False)
 def health() -> dict[str, str]:
     """Liveness for the container and the host: answers without touching the database, so a
-    database outage does not get the service restarted (that check is /health/db, P6-09)."""
-    return {"status": "ok"}
+    database outage does not get the service restarted (that check is /health/db, P6-09).
+    `commit` is the deployed commit (Render sets RENDER_GIT_COMMIT), so the deploy job (P7-04)
+    can confirm the approved commit is the one running; the repository is public anyway."""
+    return {"status": "ok", "commit": os.environ.get("RENDER_GIT_COMMIT", "unknown")}
 
 
 @app.get("/health/db", include_in_schema=False)
