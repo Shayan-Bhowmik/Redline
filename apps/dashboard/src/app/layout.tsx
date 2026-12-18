@@ -12,6 +12,8 @@ export const metadata: Metadata = {
   description: SITE_DESCRIPTION,
   openGraph: { type: "website", siteName: "Redline", title: "Redline", description: SITE_DESCRIPTION },
   twitter: { card: "summary_large_image" },
+  // Built commit, so the deploy job (P7-04/05) can check production serves the approved one.
+  other: { "redline-commit": process.env.GITHUB_SHA ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "dev" },
 };
 
 export const viewport: Viewport = { themeColor: "#000000" };
