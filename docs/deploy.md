@@ -34,7 +34,7 @@ Production URL: https://redline-api-b9tc.onrender.com (health: `/health`). Warm 
 
 ## Production deploys with approval (P7-04)
 
-Every push to `main` runs CI; after the image is published (P7-03), the `deploy` job in `ci.yml` waits for the owner's approval in the GitHub environment **`production`**, then:
+Every push to `main` runs CI; after the image is published (P7-03), the `deploy` job in `ci.yml` waits for the owner's approval in the GitHub environment **`prod_env`** (`production` was taken: Vercel's integration already created an unprotected "Production" environment, and names are not case-sensitive), then:
 1. calls Render's deploy hook with `ref=<commit>`, so Render builds and deploys exactly that commit from the public repository (200: started; 202: queued behind a running deploy; anything else fails the job);
 2. polls `/health` every 15 seconds (up to about 25 minutes, job timeout 30) until its `commit` field equals the approved commit. `/health` reports `RENDER_GIT_COMMIT`, which Render sets to the deployed commit (`unknown` outside Render).
 
