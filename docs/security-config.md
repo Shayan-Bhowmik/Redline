@@ -132,6 +132,19 @@ At every sign-in the API asks GitHub, with the user's token, which installations
 - **Input validation:** path IDs must be 1 to 2^31-1 (422 otherwise, never an SQL overflow); the settings body is strict (`enabled` must be a JSON boolean), at most 64 KB, and checked by the same rules as `.redline.yml`; query values are bounded (`limit` 1 to 100, `status` and `range` from fixed lists); cursors that do not decode give 400.
 - **Tests:** `apps/backend/tests/test_api_security.py`. It fails when a route is added without being listed as public by design or probed for cross-tenant access.
 
+## Image checks in CI (P7-02)
+
+The `image` job in `ci.yml` runs on every pull request:
+- **hadolint** v2.16.1 lints `apps/backend/Dockerfile`; any finding fails the job.
+- **Build** of the production image, saved as a tar (no registry, no push).
+- **Syft** v1.58.0 writes a CycloneDX SBOM, attached to the run as the artifact `sbom-<commit>` (kept 90 days), even when the scan fails.
+- **Grype** v0.124.0 scans the SBOM and **fails on any High or Critical vulnerability that has a fix** (`--only-fixed --fail-on high`). Without `--only-fixed` every build would fail: on 2026-12-18 the Debian base had 61 High or Critical with no Debian fix ("won't fix" or not yet fixed), none in Python packages. They stay visible in the log.
+- The tools run from their vendors' Docker images pinned by digest, so no third-party action code runs; `upload-artifact` is pinned to its commit SHA.
+
+The runtime stage runs `apt-get upgrade` so Debian security fixes newer than the pinned base image are included (on 2026-12-18: OpenSSL 3.5.10, glibc deb13u6, passwd 4.17.5, all fixed after the base was built). Shortcut: the package set then depends on the build day; drop it when the base image digest is bumped to one that already has the fixes. Image size went from 302 MB to 343 MB.
+
+Checked locally: the current image passes; a copy with `jinja2==2.10` added (GHSA-462w-v97r-4m45, High, fixed in 2.10.1) fails the scan with exit code 2. `USER` is numeric (`10001:10001`, hadolint DL3066).
+
 ## Scheduled workflows (P6-09)
 
 - `keepalive.yml`: `permissions: {}` and no checkout; it only calls `GET /health/db`, which answers `{"status": "ok"}` or 503 `{"status": "unavailable"}` and logs only the error type, never the driver message (it can name the host and user).

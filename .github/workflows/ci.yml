@@ -125,3 +125,38 @@ jobs:
       - name: Static export build
         working-directory: apps/dashboard
         run: npm run build && test -f out/index.html
+
+  image:
+    name: Image (hadolint, build, vulnerability scan, SBOM)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The tools run from their vendors' images, pinned by digest (multi-arch index), so no
+    # third-party action code runs here. Bump: pull the new tag, copy its digest.
+    env:
+      HADOLINT: hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
+      SYFT: anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03
+      GRYPE: anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint the Dockerfile
+        run: docker run --rm -i "$HADOLINT" < apps/backend/Dockerfile
+      - name: Build the image
+        run: |
+          docker build -t redline-api:ci apps/backend
+          docker save redline-api:ci -o image.tar
+      - name: SBOM (CycloneDX)
+        run: docker run --rm -v "$PWD:/work" "$SYFT" scan docker-archive:/work/image.tar -o cyclonedx-json=/work/sbom.cdx.json
+      # Fails on any High or Critical that has a fix; unfixable ones (no Debian fix yet) are listed
+      # in the log but cannot block, since no change on our side would clear them.
+      - name: Vulnerability scan
+        run: docker run --rm -v "$PWD:/work" "$GRYPE" sbom:/work/sbom.cdx.json --only-fixed --fail-on high -o table
+      - name: Attach the SBOM to this run
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ github.sha }}
+          path: sbom.cdx.json
+          retention-days: 90
