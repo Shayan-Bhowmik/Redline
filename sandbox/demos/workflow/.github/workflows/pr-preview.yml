@@ -1,0 +1,23 @@
+# Demo change: preview builds for pull requests (deliberately unsafe; never merge it).
+name: PR preview
+
+on:
+  pull_request_target:
+
+permissions: write-all
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: some-org/preview-action@main
+      - name: Announce
+        run: echo "Building preview for ${{ github.event.pull_request.title }}"
+      - name: Upload
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: echo "upload step (demo only, does nothing)"

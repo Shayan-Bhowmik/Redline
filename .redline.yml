@@ -1,0 +1,8 @@
+# Redline's settings for its own repository (P7-08 dogfooding). Read from the base branch.
+preset: balanced
+ignore:
+  # Deliberately insecure samples: the evaluation corpus and the sandbox demos.
+  - /apps/backend/eval/corpus/
+  - /sandbox/
+  # Tests hold fake secrets and rule samples on purpose.
+  - /apps/backend/tests/
