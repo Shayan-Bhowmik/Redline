@@ -14,6 +14,10 @@ Each database test gets a new SQLite file.
 
 Set `TEST_POSTGRES_URL` to run every database test on Postgres instead. CI runs the suite both ways, with a Postgres 17 service container.
 
+Coverage (P7-01): `uv run pytest --cov` prints line coverage for `src/redline` and fails below 95% (`[tool.coverage.report] fail_under` in `pyproject.toml`; it was 99% when set). CI runs the SQLite pass with coverage.
+
+CI (`.github/workflows/ci.yml`, every pull request, read-only token): backend (ruff, format, mypy, pytest on SQLite with coverage, pytest on Postgres), API client (spec and generated types up to date), dashboard (lint, type check, vitest, static build). uv and npm downloads are cached. Every action is pinned to a full commit SHA; to update one, look up the new tag's commit and change the SHA and the `# vX.Y.Z` comment together.
+
 Before each database test, the fixture runs `DROP SCHEMA public CASCADE`. **Only ever point this at a throwaway database, never at Supabase.**
 
 1. Start a throwaway Postgres 17 container. It listens only on this machine, on port 5433. The image is pinned to the same digest as CI.
