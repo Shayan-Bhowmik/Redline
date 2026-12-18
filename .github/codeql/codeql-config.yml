@@ -1,0 +1,7 @@
+# CodeQL settings for .github/workflows/security.yml (P7-06).
+name: Redline CodeQL
+paths-ignore:
+  # Deliberately vulnerable samples that Redline's own rules are measured against (P3-09).
+  - apps/backend/eval/corpus
+  # Deliberately insecure demo changes for pull request demos.
+  - sandbox

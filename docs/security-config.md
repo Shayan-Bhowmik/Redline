@@ -146,6 +146,20 @@ The runtime stage runs `apt-get upgrade` so Debian security fixes newer than the
 
 Checked locally: the current image passes; a copy with `jinja2==2.10` added (GHSA-462w-v97r-4m45, High, fixed in 2.10.1) fails the scan with exit code 2. `USER` is numeric (`10001:10001`, hadolint DL3066).
 
+## Security scans (P7-06)
+
+`.github/workflows/security.yml` runs on every pull request, every push to `main`, and Mondays 04:23 UTC (new advisories against unchanged code). Three jobs, each failing on High:
+
+| Job | Tool (pinned) | Scope | Fails on | Results |
+|---|---|---|---|---|
+| CodeQL (actions / javascript-typescript / python) | `github/codeql-action` v4.39.7 (SHA) | all code except `apps/backend/eval/corpus` and `sandbox` (deliberately insecure samples; `.github/codeql/codeql-config.yml`) | any unsuppressed result with `security-severity` 7.0 or more | Security tab → Code scanning |
+| Secrets (gitleaks) | `zricethezav/gitleaks` v8.30.1 (digest) | the whole git history; values redacted in the report | any finding | Security tab → Code scanning (category `gitleaks`) |
+| Dependencies | `pip-audit` 2.10.1 on every locked Python package (runtime and dev, hashed); `npm audit --audit-level=high` on the dashboard lock | locked versions | pip-audit: any known vulnerability (it has no severity filter); npm: High and above | job log; the Security tab shows dependency alerts through Dependabot alerts (repository setting) |
+
+`.github/scripts/sarif_gate.py` does the High check for CodeQL and gitleaks, after the upload, so findings reach the Security tab even when the job fails. gitleaks ignores the evaluation corpus (`.gitleaks.toml`) and three fake values in `tests/test_dockerfile.py` (`.gitleaksignore`, by fingerprint: a new fake needs its own line).
+
+Checked locally (2026-12-18): gitleaks on the full history with this config finds nothing; a planted GitHub token in a new commit fails the gate and the report does not contain the value. pip-audit passes on the lock and fails with `jinja2==2.10` added (12 advisories). npm audit fails with `lodash@4.17.15` added (High). The gate fails a CodeQL-shaped result scored 9.8 and passes 6.1 or suppressed ones. CodeQL itself only runs in CI.
+
 ## Image publishing (P7-03)
 
 On every push to `main` (a merged pull request), `ci.yml` runs all checks again, and then the `publish` job pushes `ghcr.io/shayan-bhowmik/redline-api:<full commit SHA>`:
