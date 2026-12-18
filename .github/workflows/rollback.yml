@@ -1,0 +1,67 @@
+name: Rollback backend
+
+# P7-07: put an earlier commit of main back on Render, after the owner's approval (prod_env).
+# Production is built from commits, not from the GHCR image (P7-04), so a rollback names a commit.
+# Steps and the database caveat: docs/deploy.md, "Rollback".
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full SHA of an earlier commit on main (see docs/deploy.md, "Rollback")
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs before the approval gate, so its summary and warnings are there to read when approving.
+  check:
+    name: Check the commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      COMMIT: ${{ inputs.commit }}  # used only through the environment, never pasted into a script
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0  # the history of main, to check the commit belongs to it
+          persist-credentials: false
+      - name: The commit is on main
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::give the full 40-character commit SHA"; exit 1; }
+          git merge-base --is-ancestor "$COMMIT" HEAD || { echo "::error::$COMMIT is not on main"; exit 1; }
+          # /health reports the commit only since P7-04; without it the rollback cannot be confirmed.
+          git grep -q RENDER_GIT_COMMIT "$COMMIT" -- apps/backend/src/redline/main.py \
+            || { echo "::error::$COMMIT is older than P7-04: its /health cannot confirm the version"; exit 1; }
+          echo "Rolling back to $COMMIT: $(git log -1 --format='%s (%cs)' "$COMMIT")" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Migrations are applied by hand and never undone, so newer tables stay in place. Older
+          # code usually ignores them; list them so the owner can judge before approving.
+          added=$(git diff --name-only --diff-filter=A "$COMMIT" HEAD -- apps/backend/migrations/versions)
+          if [ -n "$added" ]; then
+            echo "::warning::migrations newer than $COMMIT stay applied: $(echo $added | xargs -n1 basename | tr '\n' ' ')"
+          fi
+
+  rollback:
+    name: Roll back backend on Render
+    needs: [check]
+    runs-on: ubuntu-latest
+    environment:
+      name: prod_env
+      url: https://redline-api-b9tc.onrender.com/health
+    concurrency:
+      group: deploy-production  # same group as the CI deploy job: never two deploys at once
+      cancel-in-progress: false
+    timeout-minutes: 30
+    env:
+      HEALTH_URL: https://redline-api-b9tc.onrender.com/health
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Deploy that commit and wait for /health
+        env:
+          COMMIT: ${{ inputs.commit }}
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: bash .github/scripts/render_deploy.sh "$COMMIT"
