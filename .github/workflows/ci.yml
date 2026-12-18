@@ -208,10 +208,10 @@ jobs:
     if: github.event_name == 'push'
     needs: [publish]
     runs-on: ubuntu-latest
-    # The job waits here until the owner approves it (environment "production": required
+    # The job waits here until the owner approves it (environment "prod_env": required
     # reviewer, main only). The deploy hook URL is a secret of that environment alone.
     environment:
-      name: production
+      name: prod_env
       url: https://redline-api-b9tc.onrender.com/health
     concurrency:
       group: deploy-production
@@ -227,7 +227,7 @@ jobs:
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
-          [ -n "$HOOK" ] || { echo "::error::RENDER_DEPLOY_HOOK is not set in the production environment"; exit 1; }
+          [ -n "$HOOK" ] || { echo "::error::RENDER_DEPLOY_HOOK is not set in the prod_env environment"; exit 1; }
           code=$(curl -sS -o response.json -w '%{http_code}' -X POST "$HOOK&ref=$GITHUB_SHA")
           echo "Render answered HTTP $code: $(cat response.json)"
           # 200: deploy started; 202: another deploy is running, this one waits behind it.
