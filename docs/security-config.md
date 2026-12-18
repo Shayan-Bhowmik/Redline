@@ -145,6 +145,17 @@ The runtime stage runs `apt-get upgrade` so Debian security fixes newer than the
 
 Checked locally: the current image passes; a copy with `jinja2==2.10` added (GHSA-462w-v97r-4m45, High, fixed in 2.10.1) fails the scan with exit code 2. `USER` is numeric (`10001:10001`, hadolint DL3066).
 
+## Image publishing (P7-03)
+
+On every push to `main` (a merged pull request), `ci.yml` runs all checks again, and then the `publish` job pushes `ghcr.io/shayan-bhowmik/redline-api:<full commit SHA>`:
+- It pushes the **exact image the `image` job scanned**: that job saves it as a short-lived artifact (1 day) and `publish` loads it. A rebuild could differ, because the runtime stage runs `apt-get upgrade`.
+- `publish` needs `backend` and `image` to pass, is the only job with `packages: write` (no other permission, no checkout, no repository code), logs in with the run's `GITHUB_TOKEN` and logs out after the push. The digest is written to the run summary.
+- Tags are commit SHAs only, no `latest`: a tag always means one build.
+- Labels: `org.opencontainers.image.source` (links the package to this repository) and `org.opencontainers.image.revision`.
+- Pull request runs never publish, and a newer push does not cancel a publish in progress.
+
+GitHub's docs (read 2026-12-18): a package pushed by a workflow with `GITHUB_TOKEN` is linked to that repository automatically and inherits its access permissions but **not its visibility**; a new package starts **private**. Container registry storage and bandwidth are "currently free" (one month's notice before any change); public packages are free; on the free plan, private usage beyond the quota is blocked, not billed, when no payment method is on file. Limits: 10 GB per layer, 10-minute upload timeout. Visibility is decided in P7-04 (Render pulling the image); GitHub's docs indicate a public package cannot be made private again.
+
 ## Scheduled workflows (P6-09)
 
 - `keepalive.yml`: `permissions: {}` and no checkout; it only calls `GET /health/db`, which answers `{"status": "ok"}` or 503 `{"status": "unavailable"}` and logs only the error type, never the driver message (it can name the host and user).
