@@ -1,0 +1,4 @@
+# Fake values in Redline's Dockerfile analyzer tests (secrets in ENV/ARG are what the rule finds).
+6f692c32c93b73a6cff804dbd57bc0ec40dc3e1c:apps/backend/tests/test_dockerfile.py:generic-api-key:98
+6f692c32c93b73a6cff804dbd57bc0ec40dc3e1c:apps/backend/tests/test_dockerfile.py:generic-api-key:135
+6f692c32c93b73a6cff804dbd57bc0ec40dc3e1c:apps/backend/tests/test_dockerfile.py:generic-api-key:185

@@ -1,0 +1,8 @@
+# gitleaks settings (P7-06): the default rules, minus the deliberately fake secrets in the
+# evaluation corpus. Single fake values in tests are listed in .gitleaksignore instead.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Evaluation corpus: deliberately insecure samples with fake, well-known values"
+paths = ['''^apps/backend/eval/corpus/''']
