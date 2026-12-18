@@ -152,7 +152,7 @@ Checked locally: the current image passes; a copy with `jinja2==2.10` added (GHS
 
 | Job | Tool (pinned) | Scope | Fails on | Results |
 |---|---|---|---|---|
-| CodeQL (actions / javascript-typescript / python) | `github/codeql-action` v4.39.7 (SHA) | all code except `apps/backend/eval/corpus` and `sandbox` (deliberately insecure samples; `.github/codeql/codeql-config.yml`) | any unsuppressed result with `security-severity` 7.0 or more | Security tab → Code scanning |
+| CodeQL (actions / javascript-typescript / python) | `github/codeql-action` v4.39.7 (SHA) | all code except `apps/backend/eval/corpus` and `sandbox` (deliberately insecure samples) and `apps/backend/tests` (never shipped; the PKCE test's SHA-256 was reported as weak password hashing), see `.github/codeql/codeql-config.yml`. On pull requests CodeQL reports only findings in changed lines; pushes to `main` and the weekly run check everything | any unsuppressed result with `security-severity` 7.0 or more | Security tab → Code scanning |
 | Secrets (gitleaks) | `zricethezav/gitleaks` v8.30.1 (digest) | the whole git history; values redacted in the report | any finding | Security tab → Code scanning (category `gitleaks`) |
 | Dependencies | `pip-audit` 2.10.1 on every locked Python package (runtime and dev, hashed); `npm audit --audit-level=high` on the dashboard lock | locked versions | pip-audit: any known vulnerability (it has no severity filter); npm: High and above | job log; the Security tab shows dependency alerts through Dependabot alerts (repository setting) |
 

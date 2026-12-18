@@ -5,3 +5,6 @@ paths-ignore:
   - apps/backend/eval/corpus
   # Deliberately insecure demo changes for pull request demos.
   - sandbox
+  # Tests never ship. Without this, the PKCE check in test_auth.py (SHA-256 of the verifier, as
+  # RFC 7636 requires) is reported as weak password hashing (py/weak-sensitive-data-hashing).
+  - apps/backend/tests
