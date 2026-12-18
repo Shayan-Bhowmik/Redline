@@ -70,6 +70,23 @@ Production (2026-12-17): project `redline-dashboard`, production URL https://red
 
 Checked 2026-12-17: production serves the `vercel.json` headers and Vercel's HSTS; previews redirect to Vercel login; the API answers CORS for the production origin and a per-commit preview origin, and not for a branch URL or another site; `/auth/github/login` redirects to GitHub with PKCE; an unsigned webhook gets 401.
 
+## Rollback (P7-07)
+
+**Actions → Rollback backend → Run workflow** puts an earlier commit of `main` back on Render. Production is built from commits (P7-04), so a rollback names a commit, not a GHCR image; the image of every commit stays in GHCR for reference.
+
+1. Pick the commit: **Actions → CI**, filter by branch `main`, open the last run whose deploy was good, and copy the full SHA (40 characters) from its commit link. Or: `git log --first-parent --format="%H %cs %s" origin/main`.
+2. **Actions → Rollback backend → Run workflow**, branch `main`, paste the SHA, **Run workflow**.
+3. The **Check the commit** job runs first, without approval. It fails for a SHA that is not on `main` or is older than P7-04 (its `/health` has no `commit`, so the rollback could not be confirmed). Its summary names the commit, and a warning lists migrations added after it.
+4. Read that, then **Review deployments → prod_env → Approve and deploy**.
+5. The job asks Render to build that commit and waits until `/health` reports it (`.github/scripts/render_deploy.sh`, shared with the CI deploy). Expected: `Render is serving <SHA>` in the job summary, and https://redline-api-b9tc.onrender.com/health shows `"commit":"<SHA>"`. If the old commit fails Render's health check, Render keeps the current version and the job fails after about 25 minutes.
+6. Roll forward later by merging a fix (normal approved deploy) or by running this workflow with the newest `main` SHA.
+
+**Database:** migrations are applied by hand and never undone, so tables and columns added after the chosen commit stay. Older code ignores extra tables, and Redline's migrations so far only add things, so that is usually safe. A rollback across a migration that renames or removes something needs a down-migration first; do not approve until that is decided.
+
+**Dashboard:** this workflow rolls back the backend only. The dashboard stays on its last approved deploy; to change it, merge a revert (it deploys after approval).
+
+Rollback and the CI deploy share the concurrency group `deploy-production`, so they never run at the same time.
+
 ## Dashboard production deploys (P7-05)
 
 After the backend deploy of the same commit succeeds, the `deploy-dashboard` job in `ci.yml` waits for a second approval in **`prod_env`**, then runs Vercel's documented external-pipeline flow with the CLI pinned to `vercel@69.5.0`: `vercel pull --environment=production`, `vercel build --prod` (the static export, built in CI), `vercel deploy --prebuilt --prod` (uploads the built output; Vercel does not rebuild it). It then fetches the production URL until the page's `<meta name="redline-commit">` equals the approved commit. Every page carries that tag (`GITHUB_SHA` in CI, `VERCEL_GIT_COMMIT_SHA` on Vercel preview builds, `dev` locally).

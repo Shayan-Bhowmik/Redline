@@ -217,34 +217,20 @@ jobs:
       group: deploy-production
       cancel-in-progress: false
     timeout-minutes: 30
-    permissions: {}
+    permissions:
+      contents: read  # checkout, for the shared deploy script
     env:
       HEALTH_URL: https://redline-api-b9tc.onrender.com/health
     steps:
-      # Render builds this exact commit from the public repository (`ref`). Deploying the GHCR
-      # image would need a new image-backed Render service with a new URL (owner's call, P7-04).
-      - name: Ask Render to deploy this commit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Render builds this exact commit from the public repository (`ref`), then the script waits
+      # until /health reports it. The rollback workflow (P7-07) uses the same script.
+      - name: Deploy this commit and wait for /health
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
-        run: |
-          [ -n "$HOOK" ] || { echo "::error::RENDER_DEPLOY_HOOK is not set in the prod_env environment"; exit 1; }
-          code=$(curl -sS -o response.json -w '%{http_code}' -X POST "$HOOK&ref=$GITHUB_SHA")
-          echo "Render answered HTTP $code: $(cat response.json)"
-          # 200: deploy started; 202: another deploy is running, this one waits behind it.
-          [ "$code" = 200 ] || [ "$code" = 202 ]
-      - name: Wait until /health reports this commit
-        run: |
-          for i in $(seq 1 100); do
-            running=$(curl -sS --max-time 60 "$HEALTH_URL" | jq -r '.commit // empty' 2>/dev/null || true)
-            if [ "$running" = "$GITHUB_SHA" ]; then
-              echo "Render is serving $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            echo "check $i: running ${running:-nothing yet}, waiting for $GITHUB_SHA"
-            sleep 15
-          done
-          echo "::error::$GITHUB_SHA was not live after the wait; Render keeps the old version when a deploy fails"
-          exit 1
+        run: bash .github/scripts/render_deploy.sh "$GITHUB_SHA"
 
   deploy-dashboard:
     name: Deploy dashboard to Vercel

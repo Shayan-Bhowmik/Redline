@@ -58,12 +58,14 @@ jobs:
         with:
           fetch-depth: 0  # every commit, not only the last one
           persist-credentials: false
-      # Whole history, values redacted so the report never holds a secret. Exit code 0 here so
-      # the report is uploaded first; the gate below fails the job on any finding.
+      # The full history of the checked-out commit (`--log-opts=HEAD`), not of every branch the
+      # checkout fetched: a leftover branch, like a closed demo PR's, must not fail other PRs.
+      # Values are redacted so the report never holds a secret. Exit code 0 here so the report
+      # is uploaded first; the gate below fails the job on any finding.
       - name: Scan the git history
         run: >-
           docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/repo" "$GITLEAKS"
-          git /repo --config /repo/.gitleaks.toml --gitleaks-ignore-path /repo/.gitleaksignore
+          git /repo --log-opts=HEAD --config /repo/.gitleaks.toml --gitleaks-ignore-path /repo/.gitleaksignore
           --redact --no-banner --exit-code 0 -f sarif -r /repo/gitleaks.sarif
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
