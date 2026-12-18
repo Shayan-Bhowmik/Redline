@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]  # after a merge: the same checks, publish (P7-03), approved deploy (P7-04)
+    branches: [main]  # after a merge: the same checks, publish (P7-03), approved deploys (P7-04, P7-05)
 
 permissions:
   contents: read
@@ -244,4 +244,59 @@ jobs:
             sleep 15
           done
           echo "::error::$GITHUB_SHA was not live after the wait; Render keeps the old version when a deploy fails"
+          exit 1
+
+  deploy-dashboard:
+    name: Deploy dashboard to Vercel
+    if: github.event_name == 'push'
+    # After the backend of the same commit is live, so the dashboard never calls an older API.
+    # Same protected environment, so it needs the owner's approval too (P7-05).
+    needs: [dashboard, deploy]
+    runs-on: ubuntu-latest
+    environment:
+      name: prod_env
+      url: https://redline-dashboard-alpha.vercel.app
+    concurrency:
+      group: deploy-dashboard-production
+      cancel-in-progress: false
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      VERCEL_CLI: vercel@69.5.0  # pinned; bump deliberately
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      SITE_URL: https://redline-dashboard-alpha.vercel.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      # Run from the repository root (Vercel's monorepo guidance); the project's Root Directory
+      # setting points at apps/dashboard. The token is given only to the steps that call Vercel,
+      # not to the build, which runs the repository's npm scripts.
+      - name: Pull the production settings
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --yes "$VERCEL_CLI" pull --yes --environment=production
+      - name: Build the static export (stamped with this commit)
+        run: npx --yes "$VERCEL_CLI" build --prod
+      - name: Deploy to production
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --yes "$VERCEL_CLI" deploy --prebuilt --prod
+      - name: Wait until production serves this commit
+        run: |
+          for i in $(seq 1 20); do
+            if curl -sS --max-time 30 "$SITE_URL/" | grep -q "name=\"redline-commit\" content=\"$GITHUB_SHA\""; then
+              echo "Vercel production is serving $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "check $i: not $GITHUB_SHA yet"
+            sleep 15
+          done
+          echo "::error::production does not serve $GITHUB_SHA"
           exit 1
