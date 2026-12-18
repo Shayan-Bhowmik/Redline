@@ -52,6 +52,13 @@ files = ["src", "tests", "migrations", "scripts"]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 
+[tool.coverage.run]
+source = ["redline"]
+
+[tool.coverage.report]
+fail_under = 95  # P7-01: line coverage was 99% when set
+skip_covered = true
+
 [tool.alembic]
 script_location = "migrations"
 file_template = "%%(year)d%%(month).2d%%(day).2d_%%(rev)s_%%(slug)s"

@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (ruff, mypy, pytest)
+    name: Backend (ruff, mypy, pytest, coverage)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -50,8 +50,9 @@ jobs:
       - run: uv run ruff check --output-format=github
       - run: uv run ruff format --check
       - run: uv run mypy
-      - name: pytest (SQLite)
-        run: uv run pytest
+      # Fails under the threshold in pyproject.toml ([tool.coverage.report] fail_under).
+      - name: pytest (SQLite, with coverage)
+        run: uv run pytest --cov --cov-report=term
       - name: pytest (Postgres)
         run: uv run pytest
         env:
