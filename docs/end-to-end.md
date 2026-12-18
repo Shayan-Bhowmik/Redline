@@ -92,3 +92,12 @@ The same pull request flow against the hosted stack: GitHub → Render (`https:/
 3. Do not run the local backend and smee at the same time: the development app is also installed on the sandbox and would post a second review.
 4. Open the pull request from a new branch with the files in `sandbox/e2e/`. Expected: the same six inline comments as above, by `redline-gate[bot]`.
 5. Sign out of the dashboard and sign in again (installations are read at sign-in), then open Reviews.
+
+## Dogfooding (P7-08)
+
+The production app **Redline Gate** is installed on `redline-sandbox` and on `Redline` itself.
+
+- `Redline` reviews its own pull requests. `.redline.yml` at the root skips `sandbox/`, `apps/backend/eval/corpus/` and `apps/backend/tests/`, which hold deliberately insecure samples and fake secrets. Redline reads that file from the base branch, so it had to be on `main` before the app was installed here.
+- `redline-sandbox` gets the demo pull requests from `sandbox/demos/` (one per folder, never merged; see `sandbox/README.md` for the rules each should trigger).
+- Done when at least five real pull requests carry reviews from `redline-gate[bot]`. Before P7-08: sandbox PRs #6 and #7.
+
