@@ -19,7 +19,12 @@ RUN uv sync --locked --no-dev --no-editable
 
 # --- runtime: the venv, migrations and nothing else; runs as an unprivileged user ----------
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
-RUN groupadd --system --gid 10001 redline \
+# Debian security fixes newer than the pinned base image (P7-02: the scan fails on fixable High).
+# shortcut: makes the package set depend on build day; drop it once the base image is rebuilt.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 redline \
     && useradd --system --uid 10001 --gid redline --no-create-home --shell /usr/sbin/nologin redline
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
@@ -30,7 +35,7 @@ COPY --from=build /app/.venv /app/.venv
 # Alembic reads its settings from pyproject.toml, so migrations run from this image too.
 COPY pyproject.toml ./
 COPY migrations ./migrations
-USER redline:redline
+USER 10001:10001
 EXPOSE 8000
 # Liveness only (no database); slim has no curl, so Python does the request.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
