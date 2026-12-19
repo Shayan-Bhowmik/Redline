@@ -1,6 +1,6 @@
 # Security configuration
 
-What Redline is allowed to do, and where every secret lives. Grows with each ticket; completed in P8-03. Never put a secret value in this file, only its name and location. Which threat each control answers: [threat-model.md](threat-model.md).
+What Redline is allowed to do, and where every secret lives. Completed in P8-03 (2026-12-19): every setting the code reads, every secret in workflows and every workflow permission is listed here (inventory taken with `grep` over `apps/` and `.github/workflows/`). Never put a secret value in this file, only its name and location. Which threat each control answers: [threat-model.md](threat-model.md).
 
 ## GitHub Apps
 
@@ -67,6 +67,16 @@ Every setting the API reads. Production values live only in the Render service's
 | `CORS_PREVIEW_VERCEL_PROJECT`, `CORS_PREVIEW_VERCEL_SCOPE` | No | No (both or neither) | Also allow the dashboard's Vercel preview deployments: per-commit and branch URLs may call the API, sign-in returns only to per-commit URLs (P6-06, P7-09) | unset | Render variables: the Vercel project name and the account's scope slug |
 | `REVIEW_RETENTION_DAYS` | No | No (90) | Days to keep reviews (FR-33) | `.env` | Render variable if changed |
 | `PORT`, `WEB_CONCURRENCY` | No | Set by Render | Listening port; ignored worker count (the image pins one process) | - | Render |
+| `RENDER_GIT_COMMIT` | No | Set by Render | The deployed commit, reported by `/health` (P7-04); `unknown` elsewhere | unset | Render, automatically |
+| `TEST_POSTGRES_URL` | No (throwaway test password) | Tests only | Runs the Postgres-only tests (`test_db_security.py` and others); skipped when unset | unset, or a local Docker Postgres | CI: the job's own service container (`redline-test`, deleted with the job) |
+
+Dashboard build settings (Vercel project, Production and Preview; inlined into the static files at build time, so nothing secret may go here):
+
+| Setting | Purpose | Value |
+|---|---|---|
+| `NEXT_PUBLIC_API_URL` | The API the dashboard calls | `https://redline-api-b9tc.onrender.com` (type Config) |
+| `NEXT_PUBLIC_SITE_URL` | Canonical URL for metadata, sitemap and robots | `https://redline-dashboard-alpha.vercel.app` (type Config) |
+| `GITHUB_SHA`, `VERCEL_GIT_COMMIT_SHA` | The commit in `<meta name="redline-commit">` (P7-05) | Set by GitHub Actions or Vercel; `dev` locally |
 
 Secrets that are not API settings:
 
@@ -77,6 +87,39 @@ Secrets that are not API settings:
 | smee.io channel URL | Forwards development webhooks to the laptop; anyone with it can read them | Development GitHub App settings and the owner's notes only |
 | Render deploy hook URL | Triggers a deploy (P7-04) | GitHub environment secret `RENDER_DEPLOY_HOOK` in environment `prod_env` (required reviewer: owner; branch `main` only), read only by the `deploy` job after approval |
 | Vercel token (`VERCEL_TOKEN`) | Deploys the dashboard to production (P7-05) | GitHub environment secret in `prod_env`; project-scoped to `redline-dashboard`; given only to the pull and deploy steps after approval. `VERCEL_ORG_ID` / `VERCEL_PROJECT_ID` are environment variables (identifiers, not secrets) |
+| GitHub fine-grained token for Terraform | Applies `infra/github/main.tf` (P7-12): Administration and Environments read and write, this repository only, 7-day expiry | Created by the owner when needed, typed into one PowerShell window (`GITHUB_TOKEN`), never saved to a file; deleted after use |
+| `GITHUB_TOKEN` in workflows | Each job's automatic token, valid only during the run | GitHub Actions; its permissions per job are listed below |
+| Sigstore signing certificate | Keyless image signing (P7-10) | Nothing stored: issued per run from GitHub's OIDC token, valid about 10 minutes |
+| GitHub App private keys (`.pem`) | Downloaded from the app's settings when created or rotated | Base64 copy in Render only; the file is deleted or kept offline, never in the repository (`*.pem` is git-ignored) |
+
+### Workflow permissions
+
+Every workflow starts from `contents: read` or nothing; jobs get more only where noted. Third-party actions are pinned to full commit SHAs, and every checkout sets `persist-credentials: false`.
+
+| Workflow | Job | `GITHUB_TOKEN` permissions | Secrets and variables |
+|---|---|---|---|
+| `ci.yml` | backend, api-client, dashboard, image | `contents: read` | none |
+| `ci.yml` | publish (pushes to `main` only) | `contents: read`, `packages: write`, `id-token: write` | none (logs in to GHCR with `GITHUB_TOKEN`) |
+| `ci.yml` | deploy (`prod_env`, owner approval) | `contents: read` | `RENDER_DEPLOY_HOOK` |
+| `ci.yml` | deploy-dashboard (`prod_env`, owner approval) | `contents: read` | `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` |
+| `security.yml` | CodeQL, Secrets (gitleaks) | `contents: read`, `security-events: write` (upload to the Security tab) | none |
+| `security.yml` | Dependencies | `contents: read` | none |
+| `rollback.yml` | Check the commit | `contents: read` | none |
+| `rollback.yml` | Roll back backend on Render (`prod_env`, owner approval) | `contents: read` | `RENDER_DEPLOY_HOOK` |
+| `uptime.yml` | check | `contents: read`, `issues: write` | none |
+| `keepalive.yml` | ping | none (`permissions: {}`) | none |
+
+### Repository and hosting settings
+
+| Setting | Where | State |
+|---|---|---|
+| `main` ruleset: pull request required, 9 required checks, no force push or deletion | GitHub, managed in `infra/github/main.tf` (P7-12) | On |
+| `prod_env`: owner as required reviewer, `main` only | GitHub, managed in `infra/github/main.tf` | On |
+| Secret scanning push protection | GitHub, repository Settings, Code security | On (it blocked AWS example keys in P2-11) |
+| Dependabot alerts | GitHub, repository Settings, Code security | Owner to confirm (P8-02) |
+| Vercel Authentication (Standard Protection) on previews | Vercel project, Deployment Protection | On (checked 2026-12-19) |
+| Two-factor authentication | GitHub, Render, Supabase and Vercel accounts | Owner to confirm (P8-02) |
+| Payment methods | Render, Supabase, Vercel | None on file, never add one (ADR-002) |
 
 **Startup check** (`redline/settings.py`, run first in the server's startup): the server refuses to start while any required setting is missing or malformed. It checks that the database URL is Postgres or SQLite, that the Client ID is not the numeric App ID, that the private key decodes to a PEM private key, that `AUTH_TOKEN_SECRET` has 32+ characters, that the two URLs are http(s), and that the retention is a whole number of at least 1. It lists every problem in one line by setting name, never by value, and uvicorn exits with code 3 ("Application startup failed"). On Render a new deploy that fails this way never gets traffic (health checks gate it), so the previous deploy keeps serving. Tests: `tests/test_settings.py`, including a real server process started with a missing secret, a log check over startup and a signed webhook at DEBUG level, and a check that every required setting is in `.env.example` and in this file. The request-time checks stay as a second line (for example the webhook still answers 500 without its secret).
 
@@ -106,7 +149,7 @@ Decisions, from Supabase's and Render's docs read on 2026-12-16 (sources listed 
 - **Region:** must match the Render region, and neither can be changed later. Render Oregon = Supabase `us-west-2`, Ohio = `us-east-2`, Virginia = `us-east-1`, Frankfurt = `eu-central-1`, Singapore = `ap-southeast-1`.
 - **Connection: the shared pooler (Supavisor) in session mode, port 5432.** The direct connection is IPv6-only on Free (IPv4 is a paid add-on, Pro plan only), and Render's docs say nothing about outbound IPv6; the pooler is IPv4 on every plan. Session mode suits a long-running server and supports prepared statements (transaction mode, port 6543, does not, and is meant for serverless). Host from the project's Connect dialog (`aws-<n>-<region>.pooler.supabase.com`; the number cannot be guessed); username `<role>.<project-ref>`.
 - **Pool settings (`redline/db.py`):** session mode gives each client its own server connection, and the Free compute allows 15 per role by default (60 in total). The engine keeps at most 10 (`pool_size=5`, `max_overflow=5`) and pings before use (`pool_pre_ping`), so connections the pooler dropped while Render slept are replaced instead of failing a request. Migrations use no pool.
-- **TLS:** `?sslmode=require` on every Supabase URL, and "Enforce SSL on incoming connections" on in the project's database settings. `verify-full` with Supabase's CA certificate would also check the server's identity; shortcut: not done, since it needs the certificate shipped with the image (revisit in P8-03).
+- **TLS:** `?sslmode=require` on every Supabase URL, and "Enforce SSL on incoming connections" on in the project's database settings. `verify-full` with Supabase's CA certificate would also check the server's identity; not done, since it needs the certificate shipped with the image. Accepted risk (threat model, P8-02/P8-03): to add it later, download the CA from the project's database settings, copy it into the image and add `sslrootcert=<path>&sslmode=verify-full` to `DATABASE_URL`.
 - **Roles:** migrations run as `postgres` (owns the tables; table owners are not subject to RLS). The API connects as **`redline_app`**, created by migration `9de7d7204723` without a password (the owner sets it in Supabase, so no secret is in the repository). It may only `SELECT`, `INSERT`, `UPDATE` and `DELETE` rows and use sequences: no superuser, no BYPASSRLS, no CREATE on the schema, no TRUNCATE, no access to `alembic_version`.
 - **Row-level security:** on for every table in `public`, including `alembic_version`. Each app table has one policy, `redline_app_all`, `FOR ALL TO redline_app USING (true)`; no other role has a policy, so every other role sees no rows. Tenant isolation stays in the API's queries (above); RLS is the wall around the database, not the per-user filter.
 - **Data API locked out three ways:** (1) turned off in the dashboard (Integrations, Data API, "Enable Data API" off: then no REST endpoint answers, whatever the grants); (2) the migration revokes every table, sequence and function privilege in `public` from `anon`, `authenticated` and `service_role`, and revokes Supabase's default grants on future objects (`service_role` bypasses RLS, so the revoked grants are what stop it); (3) RLS with no policy for those roles. Functions: Postgres lets every role (`PUBLIC`) execute a new function by default, so migration `6f10557f4601` revokes `EXECUTE` on all functions in `public` from `PUBLIC` and removes that default for functions the migrating role creates later. This covers Supabase's own `SECURITY DEFINER` helper `public.rls_auto_enable()`, the event trigger that turns on RLS for new tables (it still works after the revoke: event triggers do not check the caller's `EXECUTE`, verified locally).
@@ -199,7 +242,7 @@ The `main` ruleset (required checks, pull requests, no force push or deletion) a
 
 Set for every path by `apps/dashboard/vercel.json` (Vercel adds `Strict-Transport-Security: max-age=63072000` itself):
 
-- `Content-Security-Policy`: `default-src 'self'`; scripts and styles from the site only, plus inline (`'unsafe-inline'`); images `'self' data:`; fonts `'self'` (all fonts are self-hosted); `connect-src 'self'` and the Render API only; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'`; `upgrade-insecure-requests`. Shortcut: `'unsafe-inline'` for scripts, because a static export cannot add per-request nonces and Next.js writes inline scripts into every page; revisit with build-time script hashes in P8-03. React escapes all API data (no raw HTML), so an injected script needs a bug first.
+- `Content-Security-Policy`: `default-src 'self'`; scripts and styles from the site only, plus inline (`'unsafe-inline'`); images `'self' data:`; fonts `'self'` (all fonts are self-hosted); `connect-src 'self'` and the Render API only; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'`; `upgrade-insecure-requests`. `'unsafe-inline'` for scripts stays: a static export cannot add per-request nonces, and Next.js writes different inline scripts into every page on every build, so hashes would have to be regenerated into `vercel.json` per build. Accepted risk (threat model, P8-02/P8-03). React escapes all API data (no raw HTML), so an injected script needs a bug first.
 - `X-Frame-Options: DENY` (older browsers; CSP `frame-ancestors` for the rest), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` turning off camera, microphone, geolocation, payment and USB, `Cross-Origin-Opener-Policy: same-origin`.
 - If the API URL changes, update `connect-src` in `vercel.json` too, or the dashboard cannot reach it.
 
