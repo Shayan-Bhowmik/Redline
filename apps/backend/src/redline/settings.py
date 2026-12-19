@@ -26,6 +26,23 @@ REQUIRED = (
     "DASHBOARD_URL",
     "CORS_ALLOWED_ORIGINS",
 )
+
+
+def preview_origin_regex(*, branches: bool) -> str | None:
+    """Vercel preview deployments of the dashboard, one project in one account (P6-06, P7-09):
+    per-commit URLs `https://<project>-<9 letters/digits>-<scope>.vercel.app` and, with
+    `branches`, branch URLs `<project>-git-<branch>-<scope>`. Another account whose scope ends in
+    `-<scope>` could make a matching branch URL; the random 9-character part cannot be chosen.
+    So branch URLs may call the API (bearer tokens only, no cookies across sites), but sign-in
+    only returns to per-commit URLs. Unset (both CORS_PREVIEW_VERCEL_* empty) allows none."""
+    project = os.environ.get("CORS_PREVIEW_VERCEL_PROJECT", "").strip()
+    scope = os.environ.get("CORS_PREVIEW_VERCEL_SCOPE", "").strip()
+    if not (project and scope):
+        return None
+    deployment = "(?:[a-z0-9]{9}|git-[a-z0-9-]+)" if branches else "[a-z0-9]{9}"
+    return rf"https://{re.escape(project)}-{deployment}-{re.escape(scope)}\.vercel\.app"
+
+
 DATABASE_SCHEMES = ("postgresql://", "postgres://", "postgresql+psycopg://", "sqlite:///")
 
 

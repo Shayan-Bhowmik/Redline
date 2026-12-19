@@ -11,6 +11,7 @@ import hmac
 import logging
 import math
 import os
+import re
 import secrets
 import threading
 import time
@@ -31,6 +32,7 @@ from redline.access import Access, fetch_access, sync_access
 from redline.db import session_factory, session_scope
 from redline.github_app import make_http
 from redline.models import LoginCode, User
+from redline.settings import preview_origin_regex
 
 logger = logging.getLogger("redline.auth")
 router = APIRouter()
@@ -38,6 +40,7 @@ router = APIRouter()
 AUTHORIZE_URL = "https://github.com/login/oauth/authorize"
 EXCHANGE_URL = "https://github.com/login/oauth/access_token"
 COOKIE = "redline_oauth"  # state and PKCE verifier, only between login and callback
+RETURN_COOKIE = "redline_return"  # a per-commit preview to return to (P7-09)
 FLOW_SECONDS = 600  # GitHub's code expires after 10 minutes
 CODE_LIFETIME = timedelta(seconds=60)
 TOKEN_LIFETIME = timedelta(hours=1)
@@ -70,12 +73,18 @@ def _callback_url() -> str:
     return _setting("API_PUBLIC_URL").rstrip("/") + "/auth/github/callback"
 
 
+def _preview(origin: str | None) -> str | None:
+    """`origin` if it is a per-commit preview of the dashboard, else None (production)."""
+    pattern = preview_origin_regex(branches=False)
+    return origin if origin and pattern and re.fullmatch(pattern, origin) else None
+
+
 def _hash(code: str) -> str:
     return hashlib.sha256(code.encode()).hexdigest()
 
 
 @router.get("/auth/github/login")
-def login() -> RedirectResponse:
+def login(return_to: str | None = None) -> RedirectResponse:
     """Send the browser to GitHub, remembering state and the PKCE verifier in a cookie."""
     state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
@@ -99,6 +108,19 @@ def login() -> RedirectResponse:
         secure=_callback_url().startswith("https://"),
         samesite="lax",
     )
+    preview = _preview(return_to)
+    if preview:
+        response.set_cookie(
+            RETURN_COOKIE,
+            preview,
+            max_age=FLOW_SECONDS,
+            path="/auth/github",
+            httponly=True,
+            secure=_callback_url().startswith("https://"),
+            samesite="lax",
+        )
+    else:  # a stale one from an earlier preview sign-in must not redirect this one
+        response.delete_cookie(RETURN_COOKIE, path="/auth/github")
     return response
 
 
@@ -129,11 +151,12 @@ def callback(request: Request, factory: SessionFactory) -> RedirectResponse:
             LoginCode(code_hash=_hash(login_code), user_id=user.id, expires_at=now + CODE_LIFETIME)
         )
     logger.info("sign-in completed user=%s", profile["login"])
-    target = (
-        _setting("DASHBOARD_URL").rstrip("/") + "/auth/callback?" + urlencode({"code": login_code})
-    )
+    # Checked again: the cookie came back from the browser.
+    dashboard = _preview(request.cookies.get(RETURN_COOKIE)) or _setting("DASHBOARD_URL")
+    target = dashboard.rstrip("/") + "/auth/callback?" + urlencode({"code": login_code})
     response = RedirectResponse(target, status_code=302)
     response.delete_cookie(COOKIE, path="/auth/github")
+    response.delete_cookie(RETURN_COOKIE, path="/auth/github")
     return response
 
 

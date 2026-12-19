@@ -135,6 +135,59 @@ def test_sign_in_end_to_end(
         assert secret not in caplog.text
 
 
+PREVIEW = "https://redline-dashboard-a1b2c3d4e-shayan-bhowmiks-projects.vercel.app"
+
+
+@pytest.mark.parametrize(
+    ("return_to", "lands_on"),
+    [
+        (PREVIEW, PREVIEW),  # a per-commit preview of this project (P7-09)
+        (None, "http://localhost:3000"),
+        # branch URLs can be copied by another account, so sign-in never returns there
+        (
+            "https://redline-dashboard-git-main-shayan-bhowmiks-projects.vercel.app",
+            "http://localhost:3000",
+        ),
+        ("https://evil.example", "http://localhost:3000"),
+        (PREVIEW + ".evil.example", "http://localhost:3000"),
+    ],
+)
+def test_sign_in_returns_only_to_a_commit_preview(
+    github: respx.MockRouter,
+    monkeypatch: pytest.MonkeyPatch,
+    return_to: str | None,
+    lands_on: str,
+) -> None:
+    monkeypatch.setenv("CORS_PREVIEW_VERCEL_PROJECT", "redline-dashboard")
+    monkeypatch.setenv("CORS_PREVIEW_VERCEL_SCOPE", "shayan-bhowmiks-projects")
+    c = client()
+    query = parse_qs(
+        urlsplit(
+            c.get(
+                "/auth/github/login", params={"return_to": return_to} if return_to else {}
+            ).headers["location"]
+        ).query
+    )
+    response = c.get(
+        "/auth/github/callback", params={"code": "gh-code", "state": query["state"][0]}
+    )
+    assert response.headers["location"].startswith(lands_on + "/auth/callback?code=")
+    assert "redline_return" not in c.cookies
+
+
+def test_a_later_sign_in_from_production_forgets_the_preview(
+    github: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CORS_PREVIEW_VERCEL_PROJECT", "redline-dashboard")
+    monkeypatch.setenv("CORS_PREVIEW_VERCEL_SCOPE", "shayan-bhowmiks-projects")
+    c = client()
+    c.get("/auth/github/login", params={"return_to": PREVIEW})
+    assert PREVIEW in c.cookies["redline_return"]  # stored quoted, read back unquoted
+    query = start(c)  # started again from production, within ten minutes
+    response = c.get("/auth/github/callback", params={"code": "gh-code", "state": query["state"]})
+    assert response.headers["location"].startswith("http://localhost:3000/auth/callback?code=")
+
+
 def test_second_sign_in_updates_the_same_user(
     github: respx.MockRouter, migrated_factory: sessionmaker[Session]
 ) -> None:

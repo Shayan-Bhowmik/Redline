@@ -1,7 +1,6 @@
 import json
 import logging
 import os
-import re
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -74,24 +73,13 @@ def allowed_origins() -> list[str]:
     return [o for o in origins if o and o != "*"]
 
 
-def preview_origin_regex() -> str | None:
-    """Vercel preview deployments of the dashboard: only the per-commit URLs of one project in
-    one account, `https://<project>-<9 letters/digits>-<scope>.vercel.app` (P6-06). Branch URLs
-    (`<project>-git-<branch>-<scope>`) are left out: another account whose scope ends in
-    `-<scope>` could produce a matching one, while the random 9-character part cannot be
-    chosen. Unset (both CORS_PREVIEW_VERCEL_* empty) allows no preview."""
-    project = os.environ.get("CORS_PREVIEW_VERCEL_PROJECT", "").strip()
-    scope = os.environ.get("CORS_PREVIEW_VERCEL_SCOPE", "").strip()
-    if not (project and scope):
-        return None
-    return rf"https://{re.escape(project)}-[a-z0-9]{{9}}-{re.escape(scope)}\.vercel\.app"
-
-
 app = FastAPI(title="Redline", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins(),  # read at startup, like the rest of the server settings
-    allow_origin_regex=preview_origin_regex(),  # Starlette matches the whole origin
+    allow_origin_regex=settings.preview_origin_regex(
+        branches=True
+    ),  # matched against the whole origin
     allow_methods=["GET", "POST", "PUT"],
     allow_headers=["Authorization", "Content-Type"],
     expose_headers=["Retry-After"],
