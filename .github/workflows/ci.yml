@@ -182,11 +182,15 @@ jobs:
     needs: [backend, image]
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # The only job that may write packages; it runs no repository code, only docker commands.
+    # The only job that may write packages; it runs no repository code, only docker and cosign.
     permissions:
       contents: read  # GitHub's GHCR example grants both; packages: write alone was refused
       packages: write
+      id-token: write  # keyless signing: GitHub's OIDC token gets a short-lived Sigstore certificate
     steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: image-${{ github.sha }}
@@ -200,8 +204,11 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$image:$GITHUB_SHA"
           digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image:$GITHUB_SHA" | grep "^$image@")
+          # Sign the digest, not the tag. The signature goes to GHCR next to the image and an entry
+          # to Sigstore's public transparency log (repository, workflow and commit are public anyway).
+          cosign sign --yes "$digest"
           docker logout ghcr.io
-          echo "Published \`$image:$GITHUB_SHA\` as \`$digest\`" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Published and signed \`$image:$GITHUB_SHA\` as \`$digest\`" | tee -a "$GITHUB_STEP_SUMMARY"
 
   deploy:
     name: Deploy backend to Render
@@ -225,6 +232,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      - name: Verify the image signature for this commit
+        run: bash .github/scripts/verify_image.sh "$GITHUB_SHA"
       # Render builds this exact commit from the public repository (`ref`), then the script waits
       # until /health reports it. The rollback workflow (P7-07) uses the same script.
       - name: Deploy this commit and wait for /health
