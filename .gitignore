@@ -59,3 +59,9 @@ Thumbs.db
 
 # Settings backups (P6-10): keep them out of the repository
 settings-backup*.json
+
+# Terraform (P7-12): state and provider downloads stay local, never in git
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
