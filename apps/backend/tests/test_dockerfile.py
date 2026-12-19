@@ -206,3 +206,25 @@ def test_registry_runs_it_on_dockerfiles_only() -> None:
     for path in ("Dockerfile", "docker/Dockerfile.prod", "api.Dockerfile"):
         assert len(registry.run(SourceFile(path, None, src), RuleSettings())) == 3
     assert registry.run(SourceFile("docs/dockerfile-guide.md", None, src), RuleSettings()) == []
+
+
+def test_dkr003_pipe_into_an_interpreter() -> None:
+    src = (
+        """FROM python:3.12-slim@sha256:"""
+        + "a" * 64
+        + """
+# expect DKR003
+RUN curl -sSL https://install.python-poetry.org | python3 -
+# expect DKR003
+RUN wget -qO- https://example.com/x.pl | sudo perl
+RUN curl -fsSL https://example.com/data.json | python3 -m json.tool > /tmp/out
+# expect DKR003
+RUN curl -fsSL https://example.com/i.rb | ruby && echo done
+RUN curl -fsSL https://example.com/app.js -o app.js | node app.js
+# expect DKR003
+RUN curl -fsSL https://example.com/i.rb | ruby && echo done
+RUN curl -fsSL https://example.com/app.js -o app.js | node app.js
+USER app
+"""
+    )
+    assert findings(src) == marked(src)

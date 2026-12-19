@@ -220,3 +220,17 @@ def test_registry_runs_it_on_python_files_only() -> None:
     src = BAD["PY003 unsafe YAML and pickle"]
     assert len(registry.run(SourceFile(PATH, None, src), RuleSettings())) == 7
     assert registry.run(SourceFile("docs/notes.md", None, src), RuleSettings()) == []
+
+
+def test_py002_truthy_literal_containers_and_unpickler() -> None:
+    """P8-01 tuning: non-empty literal containers enable the shell; names stay unknown."""
+    src = py("""
+        import pickle, subprocess
+        subprocess.call(cmd, shell=[True])  # expect PY002
+        subprocess.call(cmd, shell={"a": 1})  # expect PY002
+        subprocess.call(cmd, shell=[])
+        subprocess.call(cmd, shell={})
+        subprocess.call(cmd, shell=flag)
+        pickle.Unpickler(f).load()  # expect PY003
+    """)
+    assert findings(src) == marked(src)

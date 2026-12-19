@@ -21,7 +21,14 @@ SUBPROCESS_CALLS = {
 YAML_LOADS = {"yaml.load", "yaml.load_all"}
 YAML_UNSAFE = {"yaml.unsafe_load", "yaml.unsafe_load_all"}
 SAFE_LOADERS = {"SafeLoader", "CSafeLoader", "BaseLoader", "CBaseLoader"}
-PICKLE_LOADS = {"pickle.load", "pickle.loads", "_pickle.load", "_pickle.loads"}
+PICKLE_LOADS = {
+    "pickle.load",
+    "pickle.loads",
+    "pickle.Unpickler",
+    "_pickle.load",
+    "_pickle.loads",
+    "_pickle.Unpickler",
+}
 HTTP_LIBRARIES = ("requests.", "httpx.")
 # Methods of a requests Session or httpx Client created elsewhere in the file.
 HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "request", "stream"}
@@ -112,7 +119,7 @@ class _Review:
         if name not in SUBPROCESS_CALLS:
             return
         shell = self.keyword(call, "shell")
-        if shell and isinstance(shell.value, ast.Constant) and shell.value.value:
+        if shell and self.literal_true(shell.value):
             yield self.finding(
                 "PY002",
                 shell,
@@ -120,6 +127,16 @@ class _Review:
                 "Pass the command as a list of arguments without `shell=True`; "
                 "if a shell is unavoidable, quote input with `shlex.quote`.",
             )
+
+    @staticmethod
+    def literal_true(value: ast.expr) -> bool:
+        """A literal that is true: `True`, `1`, `"yes"`, or a non-empty list, tuple, set or dict.
+        A name or call is unknown and not reported (P8-01: precision over recall)."""
+        if isinstance(value, ast.Constant):
+            return bool(value.value)
+        if isinstance(value, ast.List | ast.Tuple | ast.Set):
+            return bool(value.elts)
+        return isinstance(value, ast.Dict) and bool(value.keys)
 
     # PY003 -------------------------------------------------------------------------------
     def unsafe_load(self, call: ast.Call, name: str | None) -> Iterator[Finding]:

@@ -81,7 +81,7 @@ Analyzers that parse a whole file (workflows, Terraform, Dockerfiles, Python) ge
 
 | Rule | Reported on | Detects |
 |---|---|---|
-| GHA001 | the `uses:` line | Step or reusable-workflow reference not pinned to a 40-character SHA; `actions/*`, `github/*`, local `./` actions and `docker://` images are exempt |
+| GHA001 | the `uses:` line | Step or reusable-workflow reference not pinned to a 40-character SHA; `actions/*`, `github/*`, local `./` actions and `docker://` images are exempt, and so are `slsa-framework/slsa-github-generator` reusable workflows at a `vX.Y.Z` tag, which SLSA requires (P8-01) |
 | GHA002 | the `permissions` line (`write-all`), or the line of the scoped write | `write-all` at workflow or job level; `contents`, `actions`, `packages` or `id-token: write` at workflow level |
 | GHA003 | the line that checks out the head | `pull_request_target` plus `actions/checkout` with a head `ref` or `repository`, or a script using `gh pr checkout` or `refs/pull/` |
 | GHA004 | the script line with the expression | `${{ }}` with attacker-controlled context (issue, pull request, discussion title or body, comment and review bodies, commit messages and authors, head ref and label, `github.head_ref`, `workflow_run.head_branch`) inside `run:` or `actions/github-script` `script:` |
@@ -104,7 +104,7 @@ Sources (read 2026-12-14): GitHub's "Secure use reference" (pin to a full-length
 | TF003 | the offending attribute, or the resource line when encryption is unset | S3 `acl` public-read or public-read-write; a public access block setting `false`; RDS `publicly_accessible = true`; RDS `storage_encrypted` false or unset (replicas, restores from snapshot and Aurora Serverless v1 inherit or force encryption and are skipped); EBS `encrypted = false` in volumes, instances and launch templates. S3 encryption is not checked (ADR-003) |
 | TF004 | the attribute line | Literal string in an argument named like `password`, `secret`, `token`, `secret_key`, `access_key`, `private_key`, `api_key`, or a default of a variable with such a name or `sensitive = true`. Skipped: names ending in `_arn`, `_id`, `_name`, `_version` and similar, ARN values, placeholders (shared with the secrets analyzer). The value is redacted in the message |
 | TF005 | the provider line or the module's source/block line | `required_providers` entry without `version`; registry module without `version`; git module without `?ref=`. Local modules are skipped |
-| TF006 | the `tags` line, or the resource line | Off unless the repository configuration lists required tags (P2-10). Taggable AWS resources missing a required tag, counting provider `default_tags`. Computed `tags` are skipped |
+| TF006 | the `tags` line, or the resource line | Off unless the repository configuration lists required tags (P2-10). Taggable AWS resources missing a required tag, counting provider `default_tags`. `merge()` of literal maps is read (P8-01); tags with any computed part (`var.tags`, `merge(local.tags, {...})`) are skipped |
 
 `TerraformAnalyzer(required_tags=...)` takes the required tags; the default is empty, so TF006 never fires until P2-10 passes the repository setting.
 
@@ -116,7 +116,7 @@ Sources (read 2026-12-14): GitHub's "Secure use reference" (pin to a full-length
 |---|---|---|
 | DKR001 | the final `FROM`, or the `USER` line | The final stage has no `USER` (also not in a stage it builds on with `FROM <stage>`), or its last `USER` is `root` or `0`. Images named `nonroot` or `rootless` (for example distroless `:nonroot`) are trusted to set a user |
 | DKR002 | the `FROM` line | Base image with `:latest` or no tag. Skipped: `scratch`, a digest (`@sha256:`), a build argument (`$BASE`), an earlier stage |
-| DKR003 | the `ADD` line, or the line where `curl`/`wget` starts | `ADD` from an `http(s)://` URL without `--checksum`; `curl` or `wget` piped into `sh`, `bash`, `zsh`, `dash` or `ksh` (also through `sudo`), `bash <(curl ...)`, `sh -c "$(curl ...)"` |
+| DKR003 | the `ADD` line, or the line where `curl`/`wget` starts | `ADD` from an `http(s)://` URL without `--checksum`; `curl` or `wget` piped into `sh`, `bash`, `zsh`, `dash` or `ksh` (also through `sudo`), or into `python`, `perl`, `ruby` or `node` reading the script from stdin (bare or `-`, P8-01), `bash <(curl ...)`, `sh -c "$(curl ...)"` |
 | DKR004 | the line with the name | `ENV` or `ARG` with a secret-like name (the secrets analyzer's name pattern) and a literal value; both `ENV A=b` and the legacy `ENV A b` forms. Skipped: names ending in `_FILE`, `_PATH`, `_DIR`, `_NAME`, `_ID`, `_LENGTH`, `_ENABLED`; `$VAR` references; booleans, numbers, values under 4 characters and placeholders. The value is redacted |
 
 ## Built-in: Python (PY001-PY004)
@@ -126,8 +126,8 @@ Sources (read 2026-12-14): GitHub's "Secure use reference" (pin to a full-length
 | Rule | Reported on | Detects |
 |---|---|---|
 | PY001 | the call | `eval`, `exec` (or `builtins.eval`/`exec`) whose first argument is not a literal string |
-| PY002 | the `shell=` keyword | `subprocess.run`, `call`, `check_call`, `check_output`, `Popen` with a literal true `shell` (`shell=flag` is unknown and not reported) |
-| PY003 | the `Loader` argument, or the call | `yaml.load`/`load_all` without `SafeLoader`, `CSafeLoader`, `BaseLoader` or `CBaseLoader`; `yaml.unsafe_load`; `pickle.load`/`loads` |
+| PY002 | the `shell=` keyword | `subprocess.run`, `call`, `check_call`, `check_output`, `Popen` with a literal true `shell`: `True`, a non-zero number, a non-empty string, list, tuple, set or dict (P8-01); `shell=flag` is unknown and not reported |
+| PY003 | the `Loader` argument, or the call | `yaml.load`/`load_all` without `SafeLoader`, `CSafeLoader`, `BaseLoader` or `CBaseLoader`; `yaml.unsafe_load`; `pickle.load`/`loads`/`Unpickler` (P8-01) |
 | PY004 | the `verify=` keyword, or the line | `verify=False` on `requests`/`httpx` functions and clients, or on `get`/`post`/... of a session or client; `ssl._create_unverified_context`; `check_hostname = False`; `ssl.CERT_NONE` assigned or passed as `cert_reqs` |
 
 Known limits: a name rebound in the file (a local function called `eval`) still counts as the builtin; `os.system` and `asyncio` subprocesses are outside ADR-003's PY002.

@@ -39,7 +39,7 @@ Database: `DATABASE_URL` (default `sqlite:///./redline.db` inside `apps/backend`
 
 Check the GitHub App credentials (lists installations, permissions and repositories; prints no tokens): `uv run --env-file ../../.env python scripts/list_repos.py`.
 
-Measure rule precision on the labeled corpus (prints the table and saves `docs/evaluation/rule-precision.md`; no network, no credentials): `uv run python scripts/evaluate.py`. The corpus and its attribution are in `apps/backend/eval/corpus/`.
+Measure rule precision on the labeled corpus (prints the table and saves `docs/evaluation/rule-precision.md`; no network, no credentials): `uv run python scripts/evaluate.py`. Results, before and after tuning: [rule-precision evaluation report](docs/evaluation/report.md) (precision 100%, recall 96% on 166 labeled findings). The corpus and its attribution are in `apps/backend/eval/corpus/`.
 
 Install the git hooks once: `uv run pre-commit install` (runs ruff, mypy and pytest on commit).
 

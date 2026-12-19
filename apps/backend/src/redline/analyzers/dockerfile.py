@@ -18,8 +18,14 @@ HEREDOC = re.compile(r"<<-?\s*([\"']?)([A-Za-z_]\w*)\1")
 ROOT_USERS = {"root", "0"}
 NON_ROOT_IMAGE = re.compile(r"nonroot|rootless", re.IGNORECASE)
 SHELL = r"(?:sudo\s+(?:-\S+\s+)*)?(?:/usr)?(?:/bin/)?(?:ba|z|da|k)?sh\b"
+# Interpreters run a script from stdin like a shell when called bare or with `-` (P8-01);
+# `python3 -m json.tool` or `node script.js` only read the download as data.
+INTERPRETER = (
+    r"(?:sudo\s+(?:-\S+\s+)*)?(?:/usr)?(?:/local)?(?:/bin/)?(?:python[\d.]*|perl|ruby|node)\b"
+    r"(?:\s+-(?=\s|$)|\s*(?=$|[;&|)]))"
+)
 PIPED_INSTALLER = re.compile(
-    rf"\b(?:curl|wget)\b[^|;&]*\|\s*{SHELL}"  # curl ... | sh
+    rf"\b(?:curl|wget)\b[^|;&]*\|\s*(?:{SHELL}|{INTERPRETER})"  # curl ... | sh, | python3
     rf"|{SHELL}[^|;&]*?(?:<\(|\$\()\s*(?:curl|wget)\b"  # bash <(curl ...), sh -c "$(curl ...)"
 )
 SECRET_NAME = re.compile(rf"(?i){NAME_PATTERN}")

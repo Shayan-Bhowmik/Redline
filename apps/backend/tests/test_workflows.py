@@ -346,3 +346,19 @@ def test_crlf_workflow() -> None:
     src = BAD["GHA001 unpinned third-party actions"]
     crlf = src.replace("\n", "\r\n")
     assert findings(crlf) == marked(src)
+
+
+def test_gha001_allows_slsa_builders_by_release_tag_only() -> None:
+    """P8-01: SLSA's reusable builders must be called by release tag."""
+    builder = "slsa-framework/slsa-github-generator/.github/workflows/builder_go_slsa3.yml"
+    src = f"""on: push
+permissions: {{}}
+jobs:
+  ok:
+    uses: {builder}@v1.4.0
+  branch:
+    uses: {builder}@main  # expect GHA001
+  other:
+    uses: slsa-framework/other/.github/workflows/x.yml@v1.4.0  # expect GHA001
+"""
+    assert findings(src) == marked(src)
