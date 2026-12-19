@@ -22,6 +22,8 @@ Two separate apps, so development never touches production data or credentials.
 | Repository | Pull requests | Read and write | Read the changed files and diff; post the review with inline comments |
 | Everything else | - | No access | Not needed |
 
+Checked against both apps' settings pages by the owner on 2026-12-19: these permissions and the Pull request event only.
+
 No organization or account permissions. "Request user authorization (OAuth) during installation" and Device Flow are off. Dashboard sign-in uses each app's own client ID and client secret (ADR-004), so there is no separate OAuth app.
 
 ### Events
@@ -116,9 +118,9 @@ Every workflow starts from `contents: read` or nothing; jobs get more only where
 | `main` ruleset: pull request required, 9 required checks, no force push or deletion | GitHub, managed in `infra/github/main.tf` (P7-12) | On |
 | `prod_env`: owner as required reviewer, `main` only | GitHub, managed in `infra/github/main.tf` | On |
 | Secret scanning push protection | GitHub, repository Settings, Code security | On (it blocked AWS example keys in P2-11) |
-| Dependabot alerts | GitHub, repository Settings, Code security | Owner to confirm (P8-02) |
+| Dependabot alerts | GitHub, repository Settings, Code security | On (owner confirmed 2026-12-19) |
 | Vercel Authentication (Standard Protection) on previews | Vercel project, Deployment Protection | On (checked 2026-12-19) |
-| Two-factor authentication | GitHub, Render, Supabase and Vercel accounts | Owner to confirm (P8-02) |
+| Two-factor authentication | GitHub, Render, Supabase and Vercel accounts | On (owner confirmed 2026-12-19) |
 | Payment methods | Render, Supabase, Vercel | None on file, never add one (ADR-002) |
 
 **Startup check** (`redline/settings.py`, run first in the server's startup): the server refuses to start while any required setting is missing or malformed. It checks that the database URL is Postgres or SQLite, that the Client ID is not the numeric App ID, that the private key decodes to a PEM private key, that `AUTH_TOKEN_SECRET` has 32+ characters, that the two URLs are http(s), and that the retention is a whole number of at least 1. It lists every problem in one line by setting name, never by value, and uvicorn exits with code 3 ("Application startup failed"). On Render a new deploy that fails this way never gets traffic (health checks gate it), so the previous deploy keeps serving. Tests: `tests/test_settings.py`, including a real server process started with a missing secret, a log check over startup and a signed webhook at DEBUG level, and a check that every required setting is in `.env.example` and in this file. The request-time checks stay as a second line (for example the webhook still answers 500 without its secret).
