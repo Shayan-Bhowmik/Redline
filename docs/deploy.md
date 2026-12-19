@@ -28,7 +28,7 @@ Service settings:
 
 Render sets `PORT=10000`; the image listens on `$PORT`. Render also sets `WEB_CONCURRENCY` on services created after 2025-12-08, and uvicorn would start that many processes, so the image pins `--workers 1` (one process: the review worker is a thread inside it, and rate limits are kept in memory). Render passes environment variables to Docker builds as build arguments; the Dockerfile declares no `ARG`, so they never enter the image.
 
-Migrations: there is no pre-deploy command on free, so the owner runs `alembic upgrade head` as `postgres` from their machine (P6-03 steps) before deploying code that needs a new migration. P7-04 may automate this.
+Migrations: there is no pre-deploy command on free, so the owner runs `alembic upgrade head` as `postgres` from their machine (P6-03 steps) before deploying code that needs a new migration (still manual after P7-04, see ADR-007).
 
 Production URL: https://redline-api-b9tc.onrender.com (health: `/health`). Warm response: 0.23 s (2026-12-17). Measured cold start: 22.4 s to HTTP 200 after 20+ minutes idle (2026-12-17, one sample).
 

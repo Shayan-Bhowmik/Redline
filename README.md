@@ -1,117 +1,170 @@
 # Redline
 
-A private GitHub App that reviews infrastructure and pipeline changes in pull requests: Terraform, GitHub Actions workflows, Dockerfiles, hardcoded secrets and a few Python security patterns. It posts inline comments and a summary, and has a web dashboard for repositories, rules, review history and analytics.
+A private GitHub App that reviews infrastructure and pipeline changes in pull requests: Terraform, GitHub Actions workflows, Dockerfiles, hardcoded secrets and a few Python security patterns. It posts inline comments on the changed lines and a summary, and has a web dashboard for repositories, settings, review history and analytics.
 
-Rule-based, no AI in the core. Runs at zero cost: FastAPI in Docker on Render (free), Supabase Postgres (free), and a static Next.js dashboard on Vercel (Hobby).
+Rule-based (25 rules, no AI), measured on a labeled corpus at **100% precision and 96% recall** ([evaluation report](docs/evaluation/report.md)). Runs at **zero cost**: FastAPI in Docker on Render (free), Supabase Postgres (free) and a static Next.js dashboard on Vercel (Hobby).
 
-> Status: under construction.
+- Live dashboard: https://redline-dashboard-alpha.vercel.app
+- Example reviews: pull requests #8 to #11 in [redline-sandbox](https://github.com/Shayan-Bhowmik/redline-sandbox/pulls)
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph GitHub
+    PR[Pull request] -- webhook --> GH((GitHub))
+  end
+  subgraph Render["Render (free): one container"]
+    WH["POST /webhook<br/>HMAC check, replay check"]
+    W["Worker thread<br/>fetch diff, run analyzers,<br/>post review"]
+    API["Dashboard API<br/>bearer token, CORS,<br/>tenant isolation"]
+  end
+  subgraph Supabase["Supabase Postgres (free)"]
+    DB[("jobs, deliveries,<br/>reviews, findings, users<br/>role redline_app + RLS")]
+  end
+  subgraph Vercel["Vercel (Hobby)"]
+    UI["Static dashboard<br/>Next.js export"]
+  end
+  GH -- signed delivery --> WH
+  WH -- queue job --> DB
+  DB -- claim job --> W
+  W -- "installation token:<br/>read files, post review" --> GH
+  W -- store review --> DB
+  Browser((Browser)) --> UI
+  Browser -- "GitHub sign-in, then API calls" --> API
+  API --> DB
+```
+
+1. GitHub sends a signed `pull_request` webhook. The API checks the HMAC signature over the raw body and the delivery ID, filters the event, and stores a job in Postgres (answering within GitHub's 10 seconds).
+2. A worker thread in the same process claims the job, gets a 1-hour installation token with the app's private key, and reads the pull request's changed files.
+3. The analyzers parse each file (never run it): secrets, workflows, Terraform, Dockerfiles, Python. Only findings on changed lines are kept, de-duplicated, capped and redacted.
+4. The worker posts one review with inline comments and a summary, resolves threads whose problem is fixed, and stores the review for the dashboard.
+5. The dashboard is static files on Vercel. Users sign in with GitHub (the app's own OAuth flow, PKCE); the API returns only repositories the user can see on GitHub.
+
+Cold starts: Render's free service sleeps after 15 minutes. Webhooks that arrive while it wakes are recovered by redelivering failed deliveries on startup ([deploy.md](docs/deploy.md#cold-starts-p6-08)), and the dashboard shows "Waking the server" instead of an error.
+
+**Delivery pipeline:** every pull request runs lint, types and tests (backend and dashboard), an image build with hadolint, Grype and an SBOM, CodeQL, gitleaks and dependency audits. A merge publishes the image to GHCR, signs it keylessly with cosign, and deploys to Render and Vercel only after the owner approves in a protected environment. Rollback is a manual workflow.
+
+## Quick start: run the tests (about 10 minutes)
+
+Needs Git, [uv](https://docs.astral.sh/uv/) and Node.js (CI uses Node 26). No accounts or secrets are needed for tests; GitHub is mocked and the database is SQLite.
+
+```bash
+git clone https://github.com/Shayan-Bhowmik/Redline.git && cd Redline
+
+cd apps/backend
+uv sync                        # installs Python 3.12 if needed, creates .venv from uv.lock
+uv run pytest                  # about 650 tests, under a minute
+uv run python scripts/evaluate.py --no-save   # rule precision table on the labeled corpus
+
+cd ../dashboard
+npm ci
+npm test                       # Vitest unit tests
+npm run build                  # static site in out/
+```
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `apps/backend` | Python 3.12 FastAPI service (package `src/redline`): webhook, job queue, analyzers, API |
-| `apps/dashboard` | Next.js static-export dashboard and landing page |
-| `sandbox` | Deliberately insecure sample files for demos |
-| `docs` | ADRs, security configuration, [threat model](docs/threat-model.md), runbook, evaluation report |
-| `.github/workflows` | CI/CD and scheduled workflows |
+| `apps/backend` | Python 3.12 FastAPI service (package `src/redline`): webhook, job queue, worker, analyzers, API, migrations |
+| `apps/dashboard` | Next.js static-export dashboard and landing page ([its README](apps/dashboard/README.md)) |
+| `sandbox` | Deliberately insecure sample changes for demo pull requests |
+| `infra/github` | Terraform for this repository's branch protection and deploy environment |
+| `docs` | Design records and guides (below) |
+| `.github/workflows` | CI, security scans, deploys, rollback, keep-alive and uptime checks |
 
-## Architecture
+Where to look in the backend: `main.py` (app, webhook), `signature.py`, `events.py`, `jobs.py` and `worker.py` (queue), `github_app.py` (app auth), `review.py` and `analyzers/` (rules), `comments.py`, `threads.py` and `summary.py` (posting), `auth.py` and `api.py` (dashboard API).
 
-_Coming in P8-04._
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [docs/adr/](docs/adr/) | Architecture decisions: stack, zero cost, rule catalog, sign-in, job queue, database access, deploy pipeline |
+| [docs/analyzers.md](docs/analyzers.md) | Every rule: what it detects and where it reports |
+| [docs/configuration.md](docs/configuration.md) | `.redline.yml`, presets, limits, API endpoints |
+| [docs/evaluation/report.md](docs/evaluation/report.md) | Precision and recall per rule, before and after tuning |
+| [docs/security-config.md](docs/security-config.md) | App permissions, every secret and where it lives, database role and RLS, CORS and headers |
+| [docs/threat-model.md](docs/threat-model.md) | STRIDE threats with mitigations and accepted risks |
+| [docs/deploy.md](docs/deploy.md) | Render, Vercel, approval-gated deploys, previews, rollback |
+| [docs/runbook.md](docs/runbook.md) | What to do when something breaks |
+| [docs/testing.md](docs/testing.md) | Test layout and CI jobs |
+| [docs/local-webhooks.md](docs/local-webhooks.md), [docs/end-to-end.md](docs/end-to-end.md) | Real webhooks locally, the recorded end-to-end run, dogfooding |
 
 ## Local development
 
-Copy `.env.example` to `.env` and fill in your own values; `.env` is never committed.
+Copy `.env.example` to `.env` (git-ignored) and fill in your own values. The development GitHub App and webhook tunnel are described in [docs/local-webhooks.md](docs/local-webhooks.md).
 
-### Backend (Python 3.12, uv)
-
-```bash
-cd apps/backend
-uv sync                 # creates .venv on Python 3.12 and installs from uv.lock
-uv run ruff check
-uv run ruff format --check
-uv run mypy
-uv run pytest
-```
-
-Database: `DATABASE_URL` (default `sqlite:///./redline.db` inside `apps/backend`). Apply migrations with `uv run alembic upgrade head`; create one with `uv run alembic revision -m "..."` (ruff tidies the new file automatically).
-
-Check the GitHub App credentials (lists installations, permissions and repositories; prints no tokens): `uv run --env-file ../../.env python scripts/list_repos.py`.
-
-Measure rule precision on the labeled corpus (prints the table and saves `docs/evaluation/rule-precision.md`; no network, no credentials): `uv run python scripts/evaluate.py`. Results, before and after tuning: [rule-precision evaluation report](docs/evaluation/report.md) (precision 100%, recall 96% on 166 labeled findings). The corpus and its attribution are in `apps/backend/eval/corpus/`.
-
-Install the git hooks once: `uv run pre-commit install` (runs ruff, mypy and pytest on commit).
-
-Run the API locally: `uv run --env-file ../../.env uvicorn redline.main:app --host 127.0.0.1 --port 8000` (needs every required setting from `.env.example` in the root `.env`; the server refuses to start and names any that are missing or malformed). To receive real GitHub webhooks, see [docs/local-webhooks.md](docs/local-webhooks.md).
-
-### Backend container (P6-01)
-
-`apps/backend/Dockerfile` builds the production image: two stages on `python:3.12-slim` (pinned by digest), dependencies installed from `uv.lock` with uv, no dev tools, running as the unprivileged user `redline` (uid 10001). Only `src/`, `migrations/` and the project files are sent to Docker (`.dockerignore` is an allow-list, so `.env` and local databases never enter the image). It listens on `$PORT` (default 8000) and has a Docker health check on `GET /health`, which answers without touching the database. Run it as a single process: the review worker is a thread inside it (the command pins `--workers 1`, since uvicorn would otherwise follow `WEB_CONCURRENCY`). Hosting on Render: [docs/deploy.md](docs/deploy.md).
+### Backend
 
 ```bash
 cd apps/backend
-docker build -t redline-api .
-docker run --rm -p 8000:8000 -e DATABASE_URL=sqlite:////tmp/redline.db redline-api   # add the other settings from .env.example
-docker run --rm -e DATABASE_URL=... redline-api alembic upgrade head                  # migrations ship in the image
+uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
+uv run alembic upgrade head    # DATABASE_URL, default sqlite:///./redline.db
+uv run --env-file ../../.env uvicorn redline.main:app --host 127.0.0.1 --port 8000
+uv run pre-commit install      # ruff, mypy and pytest on every commit
 ```
 
-Size: 302 MB as `docker image ls` reports it (the base image is 177 MB on the same measure, the app's venv 96 MB), about 67 MiB compressed.
+The server refuses to start while a required setting is missing or malformed and names it. Check the GitHub App credentials (prints no tokens): `uv run --env-file ../../.env python scripts/list_repos.py`.
 
-### Local stack with Postgres (P6-02)
+### Local stack with Postgres
 
-`compose.yaml` at the repository root runs Postgres 17, then the migrations, then the API, all from the backend image above. Settings and local secrets come from `.env` (copy `.env.example`; set `POSTGRES_PASSWORD`, letters and digits only). Compose builds `DATABASE_URL` itself, so the SQLite value in `.env` is ignored inside the stack. Postgres is not published to your machine, and the API listens on `http://127.0.0.1:8000`, the same address as `uv run uvicorn`, so the dashboard and the webhook tunnel work unchanged. Stop any local uvicorn on port 8000 first.
+`compose.yaml` runs Postgres 17, the migrations and the API from the production image (set `POSTGRES_PASSWORD` in `.env`, letters and digits only). The API listens on `http://127.0.0.1:8000`; Postgres is not published.
 
 ```bash
-docker compose up --build        # one command up: Postgres, migrations, API (add -d for the background)
-docker compose down              # one command down; the database is kept in the redline_pgdata volume
-docker compose down -v           # down and delete the database
-docker compose logs -f api       # follow the API log
+docker compose up --build      # Postgres, migrations, API
+docker compose down            # keep the database (volume redline_pgdata); add -v to delete it
 ```
 
-`migrate` runs `alembic upgrade head` on every `up` and exits; the API starts only if it succeeded.
+The image (`apps/backend/Dockerfile`): two stages on `python:3.12-slim` pinned by digest, dependencies from `uv.lock`, non-root user 10001, one process (the worker is a thread), health check on `/health`.
 
 ### Dashboard
 
-`apps/dashboard` is a Next.js app (TypeScript, Tailwind CSS v4, shadcn/ui) built as a static export: `npm run build` writes plain HTML, CSS and JS to `apps/dashboard/out/`, with no server.
-
 ```bash
 cd apps/dashboard
+cp .env.example .env.local     # NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
 npm ci
-npm run dev        # http://localhost:3000
-npm run lint
-npm run typecheck
-npm test           # Vitest unit tests
-npm run build      # static site in out/
+npm run dev                    # http://localhost:3000
+npm run lint && npm run typecheck && npm test && npm run build
 ```
 
-The API address is fixed at build time: copy `apps/dashboard/.env.example` to `apps/dashboard/.env.local` and set `NEXT_PUBLIC_API_URL` (default `http://127.0.0.1:8000`, the same host as the API's `API_PUBLIC_URL`: the sign-in cookie only comes back to the host that set it, and `localhost` counts as a different one). The API must list the dashboard origin in `CORS_ALLOWED_ORIGINS` and point `DASHBOARD_URL` at it.
+After changing an API route or response model, regenerate the spec and client types (CI fails while they are stale): `cd apps/backend && uv run python scripts/export_openapi.py`, then `cd ../dashboard && npm run api:generate`.
 
-- **Sign-in and sessions** (ADR-004): `/login` sends the browser to the API's GitHub sign-in, `/auth/callback` swaps the one-time code for a 1-hour token, and pages under `/app` redirect to `/login` without one. The token is kept in memory only (`src/lib/session.ts`), so a reload or an expired token means signing in again; a 401 from the API ends the session.
-- **Waking the server** (FR-29): every API call goes through `src/lib/api/resilient-fetch.ts`, which gives each attempt 15 s and retries network errors, timeouts and 502/503/504 with backoff for up to 90 s while Render's free service starts. A request still pending after 2.5 s, or one that needed a retry, shows the "Waking the server" banner instead of an error.
-- **Overview** (`/app`, P5-04): key numbers for the last 7 days from `GET /usage`, the five newest reviews and the installations with their status, with loading, empty and error states. The API lists reviews per repository only, so the page asks each of the first 20 repositories for its newest five and merges them (`src/lib/overview.ts`).
-- **Repositories** (`/app/repos`, P5-05): an on/off switch per repository and a settings page (`/app/repos/settings/?id=N`) for the preset, minimum severity, single rules (listed by `GET /rules`) and ignored paths. Patterns that can never match (`\`, a leading `./`) and settings over 64 KB are caught before saving; problems the API returns (422) are listed above the form. Saving shows a toast. Only repository admins can change anything; others see the settings read-only.
-- **Reviews** (`/app/reviews`, P5-06): every review across your repositories from `GET /reviews`, newest first, with repository, status and severity filters that combine and are kept in the address (`?repo_id=3&status=posted&severity=high`), and "Load more" paging. Filters are native selects, so they work by keyboard; after "Load more", focus moves to the first new review.
-- **Review detail** (`/app/reviews/detail/?id=…`, P5-07): opened from a row in Reviews. Each finding with severity, rule, file and line, message and fix, a link to that line in the pull request's "Files changed" view on GitHub, and 3 lines of code above and below it, read from GitHub at the reviewed commit by `GET /reviews/{id}/context` (never stored; values that look like secrets are masked). Below them, the summary Redline posted, as stored when it was posted.
-- **Analytics** (`/app/analytics`, P5-08): from `GET /usage` (7 or 30 days, UTC days) and `GET /rules`: reviews per day, findings per day for each severity (one small chart per severity on a shared scale, so no chart depends on telling colors apart), and the top 10 rules. Charts are drawn with Recharts; each has a "Show table" switch with the same numbers, a title and a one-sentence summary for screen readers, and keyboard access (focus a chart, then the arrow keys).
-- **Landing page** (`/`, P5-09): headline, an example review, how it works, coverage and a closing call to action; it never calls the API. Behind the hero is a smoke shader (`src/components/smoke/`) drawn with React Three Fiber that drifts and swirls toward the cursor. three.js loads only on screens 768 px and wider, with motion allowed and WebGL available (`can-animate.ts`), and only after the first pointer move, key press or scroll; everyone else gets a still image rendered from the same shader (`public/smoke-wide.webp` 15 KB, `public/smoke-tall.webp` 8 KB), which is also what wide screens show until the shader is ready. The rule counts on the page are checked against the backend catalog by a test.
-- **Accessibility and polish** (P5-10): every page has its own title ("Reviews · Redline"), which screen readers announce on each in-app navigation. Small buttons grow to 44 px on touch screens. Success toasts close after 5 s; error toasts stay until dismissed. Lighthouse accessibility is 100 on all main pages at desktop and phone size (see `docs/PROGRESS.md`). `npm run build` ends with `scripts/fix-export-segments.mjs`, which renames prefetch files that Next 16.5.1 misnames on Windows (they 404 and log console errors); on Linux it finds nothing to do.
-- **Public pages and metadata** (owner add-on after P5-10): `/privacy/` and `/terms/` (written from what the code stores and keeps; update them when storage, retention or sign-in change), a custom 404, a shared footer (Privacy, Terms, Contact via GitHub issues, Source), a sign-in bar on phones that appears while neither landing sign-in button is on screen, a page description and Open Graph preview image (`src/app/opengraph-image.png`, 68 KB, drawn from our own logo), an Apple touch icon, and `robots.txt` and `sitemap.xml` (public pages only; `/app/` and `/auth/` are disallowed and marked noindex). Absolute URLs come from `NEXT_PUBLIC_SITE_URL` at build time (see `.env.example`). No visitor analytics and no cookie banner: the only cookie is the API's 10-minute sign-in cookie, which is strictly necessary.
+## Deploy it yourself
 
-- **Design tokens** live in `src/app/globals.css` (`--rl-*` variables, from [docs/design-direction.md](docs/design-direction.md)). Components use them through Tailwind classes such as `bg-surface`, `text-brand` and `rounded-card`, so changing one token restyles every place that uses it.
-- **Fonts** are self-hosted. Inter and JetBrains Mono come from npm (`@fontsource-variable`). Satoshi is fetched from Fontshare by `scripts/fetch-fonts.mjs` before `dev` and `build`, checked against a pinned SHA-256, and git-ignored: its licence (ITF Free Font License) allows using it on our site but not redistributing the file through a public repository.
-- **API client** (P4-07):
-  - `openapi.json`: the API's OpenAPI spec, written by `apps/backend/scripts/export_openapi.py`.
-  - `src/lib/api/schema.d.ts`: types generated from it with `openapi-typescript`. Never edit it by hand.
-  - `src/lib/api/client.ts`: `createApi(baseUrl, token)`, an `openapi-fetch` client typed by those paths.
-  - `src/lib/api/contract.ts`: the fields the screens need from each response, checked by the type checker only.
+Everything below is on free plans. **Never add a payment method** to Render, Supabase or Vercel; if a signup asks for a card, stop. Details and the reasons for each setting are in [docs/deploy.md](docs/deploy.md) and [docs/security-config.md](docs/security-config.md).
 
-After changing an API route or response model, regenerate both files and type-check (the backend tests and CI fail while the spec is stale):
+1. **Fork** this repository (it must stay public: Render deploys public repositories without access to your account).
+2. **Supabase:** create a free project in the region you will use on Render (Oregon = `us-west-2`, Frankfurt = `eu-central-1`, and so on). In Integrations, turn the **Data API off**. In the database settings, turn on **Enforce SSL**.
+3. **Migrations:** put the session-pooler URL for the `postgres` user (Connect dialog, port 5432, `?sslmode=require`) in a git-ignored `.env.supabase` as `DATABASE_URL`, then `cd apps/backend && uv run --env-file ../../.env.supabase alembic upgrade head`. This creates the tables, the `redline_app` role, RLS and the revoked Data API grants.
+4. In Supabase's SQL editor run `ALTER ROLE redline_app WITH LOGIN PASSWORD '<a new random password>';` (do not save the query). Check: `DATABASE_URL=<redline_app URL> uv run python scripts/check_db_security.py`.
+5. **GitHub App:** Settings → Developer settings → GitHub Apps → New. Permissions: Contents read, Metadata read, Pull requests read and write; event: Pull request; installable only on your account. Callback URL `https://<render-url>/auth/github/callback`, webhook URL `https://<render-url>/webhook` (fill both in after step 6), a random webhook secret, and a private key.
+6. **Render:** New Web Service → Public Git Repository (your fork), branch `main`, Language Docker, Root Directory `apps/backend`, instance Free, health check path `/health`. Add every required setting from `.env.example`: `DATABASE_URL` (the `redline_app` pooler URL), the app's Client ID, client secret, slug, webhook secret and private key (base64 on one line), `AUTH_TOKEN_SECRET` (32+ random characters), `API_PUBLIC_URL`, `DASHBOARD_URL` and `CORS_ALLOWED_ORIGINS` (your Vercel URL from step 7). Check `https://<render-url>/health`.
+7. **Vercel:** import the fork, Root Directory `apps/dashboard`, framework Next.js, environment variables `NEXT_PUBLIC_API_URL` (your Render URL) and `NEXT_PUBLIC_SITE_URL` (your Vercel URL), both as plain configuration. Update `connect-src` in `apps/dashboard/vercel.json` to your Render URL.
+8. **Install the app** on a test repository and open a pull request with files from `sandbox/demos/`. Expect a review from `<your-app>[bot]` within a minute (longer on a cold start).
+9. **Gated deploys (optional):** create a GitHub environment `prod_env` with yourself as required reviewer and branch `main` only, holding `RENDER_DEPLOY_HOOK` (Render → Settings → Deploy Hook) and `VERCEL_TOKEN` plus the variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. Change the URLs and image name in `.github/workflows/ci.yml`, `rollback.yml`, `uptime.yml` and `keepalive.yml` to yours. See [deploy.md](docs/deploy.md#production-deploys-with-approval-p7-04).
 
-```bash
-cd apps/backend && uv run python scripts/export_openapi.py
-cd ../dashboard && npm ci && npm run api:generate && npm run typecheck
-```
+## Cost
+
+| Service | Plan | What Redline uses | What happens at a limit |
+|---|---|---|---|
+| Render | Free web service | 512 MB, 0.1 CPU, sleeps after 15 min idle; 750 instance hours a month per workspace | Without a payment method, services are suspended until next month instead of billed |
+| Supabase | Free | 500 MB database; pauses after 1 week idle (a daily keep-alive prevents it); no backups | Restricted, not billed |
+| Vercel | Hobby | Static files and previews | Features pause; no billing on Hobby |
+| GitHub | Free (public repository) | Actions minutes, GHCR, CodeQL, secret scanning | Free for public repositories |
+| Sigstore | Public good service | Keyless image signing | Free |
+
+Provider limits and terms were read on 2026-12-17 to 2026-12-19 and change over time; check them before relying on them ([ADR-002](docs/adr/ADR-002-zero-cost-guardrails.md)).
+
+## Limitations
+
+- **Single instance by design.** The worker is a thread and rate limits live in memory, so it runs as one process; scaling out needs a shared rate limiter.
+- **Cold starts.** The first request after 15 idle minutes takes about a minute; reviews arrive late but are not lost.
+- **Free-tier terms.** Render and Vercel free plans are for personal, non-commercial use; Supabase Free has no backups. Not meant for production use by others.
+- **Rules, not understanding.** 25 deterministic rules for known patterns: no data-flow analysis, AWS only for Terraform resources, one file at a time. Values computed at runtime (`var.x`, `shell=flag`) are unknown and not reported. See the [evaluation report](docs/evaluation/report.md) for what is missed.
+- **Reviews only changed lines** of `opened`, `synchronize` and `reopened` pull requests; up to 30 reviews per repository per day and 10,000 changed lines per review.
+- **Render builds from Git**, so the signed GHCR image proves what CI built and scanned, not byte-for-byte what runs ([ADR-007](docs/adr/ADR-007-deploy-pipeline.md)).
+- Accepted security risks are listed in the [threat model](docs/threat-model.md#accepted-risks-summary).
 
 ## License
 
