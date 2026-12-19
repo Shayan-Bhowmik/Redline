@@ -17,8 +17,9 @@ from test_auth import bearer, client, env  # noqa: F401  (env: autouse fixture)
 
 from redline import auth, worker
 from redline.db import session_scope
-from redline.main import allowed_origins, app, preview_origin_regex
+from redline.main import allowed_origins, app
 from redline.models import Finding, Job, Repository, Review
+from redline.settings import preview_origin_regex
 
 ORIGIN = "http://localhost:3000"  # tests/conftest.py sets CORS_ALLOWED_ORIGINS to this
 PUBLIC = {  # reachable without signing in, each guarded otherwise (tests in test_auth, test_api)
@@ -327,7 +328,7 @@ def preview_app(monkeypatch: pytest.MonkeyPatch, project: str, scope: str) -> Te
     web.add_middleware(
         CORSMiddleware,
         allow_origins=[],
-        allow_origin_regex=preview_origin_regex(),
+        allow_origin_regex=preview_origin_regex(branches=True),
         allow_methods=["GET"],
         allow_headers=["Authorization"],
     )
@@ -339,9 +340,9 @@ def preview_app(monkeypatch: pytest.MonkeyPatch, project: str, scope: str) -> Te
     ("origin", "allowed"),
     [
         (f"https://redline-dashboard-a1b2c3d4e-{SCOPE}.vercel.app", True),  # per-commit preview
-        (f"https://redline-dashboard-git-main-{SCOPE}.vercel.app", False),  # branch URL
-        # another account whose scope ends with ours, via its branch URL
-        (f"https://redline-dashboard-git-main-x-{SCOPE}.vercel.app", False),
+        (f"https://redline-dashboard-git-main-{SCOPE}.vercel.app", True),  # branch URL (P7-09)
+        (f"https://redline-dashboard-git-chore-p7-33d21f-{SCOPE}.vercel.app", True),  # shortened
+        (f"https://redline-dashboard-git-{SCOPE}.vercel.app", False),  # no branch part
         (f"https://redline-dashboard-a1b2c3d4e-x-{SCOPE}.vercel.app", False),
         (f"https://other-app-a1b2c3d4e-{SCOPE}.vercel.app", False),  # another project of ours
         (f"http://redline-dashboard-a1b2c3d4e-{SCOPE}.vercel.app", False),  # not HTTPS
@@ -349,7 +350,7 @@ def preview_app(monkeypatch: pytest.MonkeyPatch, project: str, scope: str) -> Te
         (f"https://redline-dashboard-a1b2c3d4ex{SCOPE}.vercel.app", False),  # dots and dashes
     ],
 )
-def test_only_this_projects_commit_previews_are_allowed(
+def test_only_this_projects_previews_are_allowed(
     monkeypatch: pytest.MonkeyPatch, origin: str, allowed: bool
 ) -> None:
     client = preview_app(monkeypatch, "redline-dashboard", SCOPE)
@@ -362,7 +363,7 @@ def test_only_this_projects_commit_previews_are_allowed(
 def test_no_preview_origins_unless_configured(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CORS_PREVIEW_VERCEL_PROJECT", raising=False)
     monkeypatch.delenv("CORS_PREVIEW_VERCEL_SCOPE", raising=False)
-    assert preview_origin_regex() is None
+    assert preview_origin_regex(branches=True) is None
 
 
 def test_app_uses_the_preview_pattern() -> None:

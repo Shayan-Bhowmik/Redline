@@ -1,6 +1,6 @@
 "use client";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useSyncExternalStore } from "react";
 
 import { Logo } from "@/components/logo";
 import { buttonVariants } from "@/components/ui/button";
@@ -12,10 +12,15 @@ const REASONS: Record<string, string> = {
   "signed-out": "You signed out.",
 };
 
+const noChanges = () => () => {}; // the page's origin never changes
+
 function Login() {
   const params = useSearchParams();
   const reason = REASONS[params.get("reason") ?? ""];
   const next = params.get("next");
+  // The API sends sign-in back here only for a per-commit Vercel preview, else to production.
+  const origin = useSyncExternalStore(noChanges, () => window.location.origin, () => "");
+  const returnTo = origin ? `?${new URLSearchParams({ return_to: origin })}` : "";
 
   useEffect(() => {
     // Remember where to return; GitHub's round trip cannot carry it. A path, not a secret.
@@ -25,7 +30,7 @@ function Login() {
   return (
     <>
       {reason && <p className="mb-6 text-muted-foreground">{reason}</p>}
-      <a href={`${API_URL}/auth/github/login`} className={buttonVariants({ className: "w-full sm:w-auto" })}>
+      <a href={`${API_URL}/auth/github/login${returnTo}`} className={buttonVariants({ className: "w-full sm:w-auto" })}>
         Sign in with GitHub
       </a>
     </>

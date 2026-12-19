@@ -64,7 +64,7 @@ Project settings:
 | `git.deploymentEnabled` in `vercel.json` | `{"main": false}` | Pushes to `main` build nothing, so production changes only by the owner's action (the approval-gated workflow, P7-05). Every other branch still gets a preview |
 | Headers | `vercel.json` | See security-config.md "Dashboard security headers" |
 
-Promote to Production rebuilds the deployment with the Production environment variables. The CORS allowlist on Render must list the production URL (`CORS_ALLOWED_ORIGINS`), and `CORS_PREVIEW_VERCEL_PROJECT` / `CORS_PREVIEW_VERCEL_SCOPE` let per-commit previews call the API. Sign-in always returns to `DASHBOARD_URL` (production), so signing in from a preview lands on production: shortcut, revisit in P7-09.
+Promote to Production rebuilds the deployment with the Production environment variables. The CORS allowlist on Render must list the production URL (`CORS_ALLOWED_ORIGINS`), and `CORS_PREVIEW_VERCEL_PROJECT` / `CORS_PREVIEW_VERCEL_SCOPE` let previews of this project call the API (see "Pull request previews (P7-09)").
 
 Production (2026-12-17): project `redline-dashboard`, production URL https://redline-dashboard-alpha.vercel.app (the plain name was taken), scope slug `shayan-bhowmiks-projects`. The import made the first production deployment even with `"main": false`. On Render, settings go under **Environment Variables**, not **Secret Files**: Secret Files become files under `/etc/secrets/` and the app does not read them.
 
@@ -130,3 +130,13 @@ uv run --env-file C:\Users\Admin\Documents\redline-prod.env python scripts/setti
 - Export: `exported N repositories to ...`. The file has repository names, IDs, switches and settings, no secrets; still keep it outside the repository (`settings-backup*.json` is git-ignored).
 - Import checks every entry first (the same check as the dashboard) and changes nothing if one is invalid. It restores repositories by GitHub repository ID; ones not in the database yet are listed as skipped: sign in to the dashboard once (that syncs them) and import again.
 - When: after changing settings in the dashboard, and before anything risky to the database.
+
+## Pull request previews (P7-09)
+
+Vercel's GitHub app builds a preview for every pushed branch except `main` and comments on the pull request with a **Preview** link (the branch URL, `redline-dashboard-git-<branch>-shayan-bhowmiks-projects.vercel.app`). Each preview is also on a per-commit URL (`redline-dashboard-<9 characters>-shayan-bhowmiks-projects.vercel.app`, Vercel's "Visit" button on the deployment).
+
+- **Protected:** Vercel Authentication (Standard Protection) stays on. Opening a preview without a Vercel login redirects to `vercel.com/sso-api` (checked 2026-12-19 on PR #73's preview).
+- **API calls (CORS):** both the branch URL and per-commit URLs of this project in this scope may call the API. Another Vercel account whose scope ends in `-shayan-bhowmiks-projects` could make a matching branch URL (owner decision 2026-12-19, accepted): the API takes only bearer tokens, never cookies, across sites, so such a page gets nothing a visitor has not signed in to there.
+- **Sign-in:** the login page sends its origin (`/auth/github/login?return_to=…`). The API sends the browser back to it only when it is a per-commit URL of this project (the random part cannot be chosen by anyone else); otherwise, the branch URL included, to `DASHBOARD_URL` (production). Kept in a short-lived cookie on the API, checked again at the callback. To sign in on a preview: open the deployment's per-commit URL, then sign in.
+- Previews use the Preview environment variables, which point at the production API (`NEXT_PUBLIC_API_URL`), so a preview shows production data to whoever signs in.
+
