@@ -185,6 +185,10 @@ No image, no signature or a wrong signer stops the deploy before Render's deploy
 
 **What it proves, and what not (owner decision 2026-12-19):** Render builds production from the same Git commit (P7-04), not from the signed image. So the gate proves that this commit passed CI, was scanned and was signed by `ci.yml` on `main` before it is deployed; it does not prove that Render's own build is byte-for-byte that image. Images published before P7-10 are unsigned, so neither deploys nor rollbacks to those commits pass.
 
+## Repository settings as code (P7-12)
+
+The `main` ruleset (required checks, pull requests, no force push or deletion) and the `prod_env` environment (owner approval, `main` only) are defined in `infra/github/main.tf` (GitHub provider 6.13.0, adopted with `import` blocks). The owner runs Terraform locally with a short-lived fine-grained token (Administration and Environments, this repository only), never stored in a file. State is local and git-ignored; losing it is harmless, the imports adopt the live settings again. Changes go through a pull request, then `plan` and `apply` from `main`; a manual change on GitHub shows as drift. Runbook: `infra/github/README.md`.
+
 ## Scheduled workflows (P6-09)
 
 - `keepalive.yml`: `permissions: {}` and no checkout; it only calls `GET /health/db`, which answers `{"status": "ok"}` or 503 `{"status": "unavailable"}` and logs only the error type, never the driver message (it can name the host and user).
