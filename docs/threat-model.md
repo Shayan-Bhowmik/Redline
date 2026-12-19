@@ -98,7 +98,7 @@ Anyone who can open a pull request on an installed repository controls the files
 
 | | Threat | Mitigation or accepted risk |
 |---|---|---|
-| S | Someone takes over an owner account and reads secrets or deploys code | **Owner control.** Two-factor authentication on all four accounts (to be confirmed by the owner; see below). No payment method on any account, so a takeover cannot run up costs (ADR-002). |
+| S | Someone takes over an owner account and reads secrets or deploys code | **Owner control.** Two-factor authentication on all four accounts (owner confirmed 2026-12-19). No payment method on any account, so a takeover cannot run up costs (ADR-002). |
 | T | Production changes without review | **Mitigated.** `main` requires pull requests and nine passing checks (ruleset managed in `infra/github/main.tf`, P7-12); Render and Vercel production deploy only from the `prod_env` environment after the owner's approval, from `main` only (P7-04, P7-05); Vercel's own builds of `main` are turned off. |
 | E | CI secrets reach code from pull requests | **Mitigated.** The deploy hook and Vercel token are secrets of `prod_env`, readable only by approved jobs on `main`; pull request runs never publish or deploy; workflows set least-privilege `permissions`, and every checkout uses `persist-credentials: false`. |
 | R | Who deployed what is unclear | **Mitigated.** Every deploy is a workflow run with its approval recorded by GitHub; `/health` and the dashboard's meta tag report the deployed commit. |
@@ -134,10 +134,11 @@ Anyone who can open a pull request on an installed repository controls the files
 | Action pins updated by hand | Pins stop silent changes; updates go through pull requests. |
 | Render builds from Git, not the signed image | Owner decision in P7-04 and P7-10. |
 
-## Owner-side controls to confirm
+## Owner-side controls
 
-These cannot be checked from the repository:
+These cannot be checked from the repository; the owner confirmed them on 2026-12-19:
 
 1. Two-factor authentication is on for the GitHub, Render, Supabase and Vercel accounts.
 2. No payment method is on file at Render, Supabase or Vercel.
-3. Dependabot alerts are on in the repository settings (Security → Code security).
+3. Dependabot alerts are on in the repository settings (Settings → Code security).
+4. Both GitHub Apps have only Contents read, Metadata read and Pull requests read and write, and only the Pull request event.
