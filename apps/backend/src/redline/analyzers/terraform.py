@@ -130,6 +130,30 @@ def strings(text: str) -> list[str]:
     return []
 
 
+def literal_maps(text: str) -> str | None:
+    """The text of the tag maps: `{...}` itself, or `merge({...}, {...})` when every argument is
+    a literal map (P8-01). None when any part is computed (`var.tags`, `local.x`, functions)."""
+    text = text.strip()
+    if text.startswith("{"):
+        return text
+    if not (text.startswith("merge(") and text.endswith(")")):
+        return None
+    args, depth, start = [], 0, len("merge(")
+    for i, char in enumerate(text[start:-1], start):
+        if char in "{([":
+            depth += 1
+        elif char in "})]":
+            depth -= 1
+        elif char == "," and depth == 0:
+            args.append(text[start:i])
+            start = i + 1
+    args.append(text[start:-1])
+    maps = [a.strip() for a in args if a.strip()]
+    if not maps or not all(m.startswith("{") and m.endswith("}") for m in maps):
+        return None
+    return "\n".join(maps)
+
+
 def parse(source: str) -> list[Block]:
     tree = hcl2.parses_to_tree(source)
     # The top-level body (find_data would return the innermost body first).
@@ -444,9 +468,10 @@ class _Review:
             tags = resource.attrs.get("tags")
             if resource.labels[0] not in TAGGABLE and tags is None:
                 continue
-            if tags is not None and not tags.text.lstrip().startswith("{"):
-                continue  # computed tags (var.tags, merge(...)): unknown
-            present = default_tags | set(TAG_KEY.findall(tags.text if tags else ""))
+            maps = literal_maps(tags.text) if tags is not None else ""
+            if maps is None:
+                continue  # computed tags (var.tags, merge(var.tags, {...})): unknown
+            present = default_tags | set(TAG_KEY.findall(maps))
             missing = sorted(self.required_tags - present)
             if missing:
                 yield self.finding(

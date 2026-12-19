@@ -438,3 +438,18 @@ def test_registry_runs_it_only_on_tf_files() -> None:
 def test_crlf_file() -> None:
     src = BAD["TF005 unpinned providers and modules"]
     assert findings(src.replace("\n", "\r\n")) == marked(src)
+
+
+def test_tf006_reads_merge_of_literal_maps() -> None:
+    """P8-01: `merge({...}, {...})` is fully known; a computed argument keeps it unknown."""
+    src = """resource "aws_s3_bucket" "a" {
+  tags = merge({ Name = "a" }, { git_repo = "x", nested = { k = "v" } })
+}
+resource "aws_s3_bucket" "b" {
+  tags = merge({ Owner = "me", Environment = "prod" }, { Name = "b" })
+}
+resource "aws_s3_bucket" "c" {
+  tags = merge(var.tags, { Name = "c" })
+}
+"""
+    assert findings(src, TAGS) == {("TF006", 2)}

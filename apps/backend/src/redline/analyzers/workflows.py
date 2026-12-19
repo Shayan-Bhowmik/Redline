@@ -13,6 +13,10 @@ from redline.analysis import Finding, SourceFile
 
 FULL_SHA = re.compile(r"[0-9a-fA-F]{40}")
 FIRST_PARTY_OWNERS = {"actions", "github"}  # exempt from GHA001 (ADR-003)
+# SLSA's builders must be called by release tag (@vX.Y.Z): they verify their own ref and a SHA
+# breaks provenance generation (slsa-github-generator README, read 2026-12-14; P8-01).
+SLSA_BUILDERS = "slsa-framework/slsa-github-generator/.github/workflows/"
+RELEASE_TAG = re.compile(r"v\d+\.\d+\.\d+")
 BROAD_WRITE_SCOPES = {"contents", "actions", "packages", "id-token"}
 EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}")
 # Attacker-controlled context: GitHub Security Lab's list, plus review comments, discussions
@@ -108,6 +112,8 @@ class _Review:
                 continue
             action, _, version = ref.partition("@")
             if action.split("/")[0].lower() in FIRST_PARTY_OWNERS or FULL_SHA.fullmatch(version):
+                continue
+            if action.startswith(SLSA_BUILDERS) and RELEASE_TAG.fullmatch(version):
                 continue
             yield self.finding(
                 "GHA001",
