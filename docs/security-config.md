@@ -1,6 +1,6 @@
 # Security configuration
 
-What Redline is allowed to do, and where every secret lives. Grows with each ticket; completed in P8-03. Never put a secret value in this file, only its name and location.
+What Redline is allowed to do, and where every secret lives. Grows with each ticket; completed in P8-03. Never put a secret value in this file, only its name and location. Which threat each control answers: [threat-model.md](threat-model.md).
 
 ## GitHub Apps
 
