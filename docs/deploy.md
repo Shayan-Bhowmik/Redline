@@ -76,7 +76,7 @@ Checked 2026-12-17: production serves the `vercel.json` headers and Vercel's HST
 
 1. Pick the commit: **Actions → CI**, filter by branch `main`, open the last run whose deploy was good, and copy the full SHA (40 characters) from its commit link. Or: `git log --first-parent --format="%H %cs %s" origin/main`.
 2. **Actions → Rollback backend → Run workflow**, branch `main`, paste the SHA, **Run workflow**.
-3. The **Check the commit** job runs first, without approval. It fails for a SHA that is not on `main` or is older than P7-04 (its `/health` has no `commit`, so the rollback could not be confirmed). Its summary names the commit, and a warning lists migrations added after it.
+3. The **Check the commit** job runs first, without approval. It fails for a SHA that is not on `main`, is older than P7-04 (its `/health` has no `commit`, so the rollback could not be confirmed), or whose GHCR image has no valid signature from `ci.yml` on `main` (P7-10: commits before P7-10 are unsigned, so rollbacks reach only P7-10 and later). Its summary names the commit, and a warning lists migrations added after it.
 4. Read that, then **Review deployments → prod_env → Approve and deploy**.
 5. The job asks Render to build that commit and waits until `/health` reports it (`.github/scripts/render_deploy.sh`, shared with the CI deploy). Expected: `Render is serving <SHA>` in the job summary, and https://redline-api-b9tc.onrender.com/health shows `"commit":"<SHA>"`. If the old commit fails Render's health check, Render keeps the current version and the job fails after about 25 minutes.
 6. Roll forward later by merging a fix (normal approved deploy) or by running this workflow with the newest `main` SHA.

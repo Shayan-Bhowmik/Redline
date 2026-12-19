@@ -42,6 +42,12 @@ jobs:
           if [ -n "$added" ]; then
             echo "::warning::migrations newer than $COMMIT stay applied: $(echo $added | xargs -n1 basename | tr '\n' ' ')"
           fi
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      # Only commits whose image CI signed (P7-10 or later) can be rolled back to.
+      - name: The commit's image is signed
+        run: bash .github/scripts/verify_image.sh "$COMMIT"
 
   rollback:
     name: Roll back backend on Render

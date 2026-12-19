@@ -172,6 +172,19 @@ On every push to `main` (a merged pull request), `ci.yml` runs all checks again,
 
 GitHub's docs (read 2026-12-18): a package pushed by a workflow with `GITHUB_TOKEN` is linked to that repository automatically and inherits its access permissions but **not its visibility**; a new package starts **private**. In practice, ours was created **Public** (it is linked to this public repository), which is free and lets Render pull without credentials. Container registry storage and bandwidth are "currently free" (one month's notice before any change); public packages are free; on the free plan, private usage beyond the quota is blocked, not billed, when no payment method is on file. Limits: 10 GB per layer, 10-minute upload timeout. Visibility is decided in P7-04 (Render pulling the image); GitHub's docs indicate a public package cannot be made private again.
 
+## Image signing (P7-10)
+
+The `publish` job signs the image's digest with **cosign v3.1.7, keyless** (`sigstore/cosign-installer` v4.1.4, pinned by SHA). With `id-token: write`, GitHub's OIDC token gets a short-lived certificate from Sigstore's public Fulcio service; nothing to store, no key to leak, no cost. The signature is stored in GHCR next to the image, and an entry goes to Sigstore's public Rekor transparency log (it names the repository, workflow and commit, all public already).
+
+Before any deploy, `.github/scripts/verify_image.sh <commit>` runs `cosign verify` on `ghcr.io/shayan-bhowmik/redline-api:<commit>` and requires all of:
+- issuer `https://token.actions.githubusercontent.com`;
+- identity `https://github.com/Shayan-Bhowmik/Redline/.github/workflows/ci.yml@refs/heads/main` (signed by this repository's CI on `main`, not by a fork, a pull request or another workflow);
+- the signing run's commit equals the commit being deployed (`--certificate-github-workflow-sha`).
+
+No image, no signature or a wrong signer stops the deploy before Render's deploy hook is called. It runs in the CI `deploy` job (after approval, before the hook) and in the rollback's **Check the commit** job (before approval).
+
+**What it proves, and what not (owner decision 2026-12-19):** Render builds production from the same Git commit (P7-04), not from the signed image. So the gate proves that this commit passed CI, was scanned and was signed by `ci.yml` on `main` before it is deployed; it does not prove that Render's own build is byte-for-byte that image. Images published before P7-10 are unsigned, so neither deploys nor rollbacks to those commits pass.
+
 ## Scheduled workflows (P6-09)
 
 - `keepalive.yml`: `permissions: {}` and no checkout; it only calls `GET /health/db`, which answers `{"status": "ok"}` or 503 `{"status": "unavailable"}` and logs only the error type, never the driver message (it can name the host and user).
