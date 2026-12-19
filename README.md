@@ -13,7 +13,7 @@ Rule-based, no AI in the core. Runs at zero cost: FastAPI in Docker on Render (f
 | `apps/backend` | Python 3.12 FastAPI service (package `src/redline`): webhook, job queue, analyzers, API |
 | `apps/dashboard` | Next.js static-export dashboard and landing page |
 | `sandbox` | Deliberately insecure sample files for demos |
-| `docs` | ADRs, security configuration, threat model, runbook, evaluation report |
+| `docs` | ADRs, security configuration, [threat model](docs/threat-model.md), runbook, evaluation report |
 | `.github/workflows` | CI/CD and scheduled workflows |
 
 ## Architecture
