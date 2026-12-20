@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +21,12 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
   return (
     <div role="alert" className="rounded-tile border border-border bg-card p-6">
       <p className="mb-4 text-muted-foreground">{message}</p>
-      <Button onClick={onRetry}>Try again</Button>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <Button onClick={onRetry}>Try again</Button>
+        <Link href="/demo/" className="inline-flex h-11 items-center text-muted-foreground underline underline-offset-4 hover:text-foreground">
+          See the demo, which works without the server
+        </Link>
+      </div>
     </div>
   );
 }

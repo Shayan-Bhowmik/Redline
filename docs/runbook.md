@@ -13,6 +13,9 @@ What to do when something breaks in production. Deploy steps are in [deploy.md](
 
 ## First look
 
+While the backend is down, point people to the static demo, https://redline-dashboard-alpha.vercel.app/demo/, which needs no API.
+
+
 1. `https://redline-api-b9tc.onrender.com/health`: `{"status":"ok","commit":"<sha>"}` means the API is up (the first request after 15 idle minutes takes about a minute).
 2. `https://redline-api-b9tc.onrender.com/health/db`: `{"status":"ok"}` means the database answers; 503 `unavailable` means it does not (see the Supabase section).
 3. Render → the service → **Logs** and **Events** (deploys, restarts, spin-downs). Log lines carry the delivery ID, never secrets.

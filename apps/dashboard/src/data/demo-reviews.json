@@ -1,0 +1,283 @@
+[
+  {
+    "folder": "terraform-network",
+    "pr": 8,
+    "files": [
+      {
+        "path": "network.tf",
+        "lines": [
+          "# Demo change: a bastion host and a reports bucket (deliberately insecure, never apply).",
+          "terraform {",
+          "  required_providers {",
+          "    aws = {",
+          "      source = \"hashicorp/aws\"",
+          "    }",
+          "  }",
+          "}",
+          "",
+          "resource \"aws_security_group\" \"bastion\" {",
+          "  name        = \"bastion\"",
+          "  description = \"SSH for the on-call team\"",
+          "",
+          "  ingress {",
+          "    from_port   = 22",
+          "    to_port     = 22",
+          "    protocol    = \"tcp\"",
+          "    cidr_blocks = [\"0.0.0.0/0\"]",
+          "  }",
+          "}",
+          "",
+          "resource \"aws_s3_bucket\" \"reports\" {",
+          "  bucket = \"demo-weekly-reports\"",
+          "}",
+          "",
+          "resource \"aws_s3_bucket_acl\" \"reports\" {",
+          "  bucket = aws_… (24 characters)",
+          "  acl    = \"public-read\"",
+          "}",
+          "",
+          "resource \"aws_db_instance\" \"reports\" {",
+          "  identifier        = \"reports\"",
+          "  engine            = \"postgres\"",
+          "  instance_class    = \"db.t3.micro\"",
+          "  allocated_storage = 20",
+          "  username          = \"reports\"",
+          "  password          = \"Repo… (17 characters)\"",
+          "}"
+        ],
+        "comments": [
+          {
+            "line": 18,
+            "rule": "TF001",
+            "severity": "critical",
+            "message": "Ingress from the whole internet on SSH (22).",
+            "suggestion": "Allow only known address ranges, or reach the host through a VPN, bastion or AWS Systems Manager."
+          },
+          {
+            "line": 28,
+            "rule": "TF003",
+            "severity": "high",
+            "message": "S3 bucket ACL `public-read` makes objects public.",
+            "suggestion": "Use `private` and grant access with IAM or bucket policies."
+          },
+          {
+            "line": 31,
+            "rule": "TF003",
+            "severity": "high",
+            "message": "Database storage (`storage_encrypted` unset) is not encrypted.",
+            "suggestion": "Set encryption on (`storage_encrypted = true` or `encrypted = true`), optionally with a KMS key."
+          },
+          {
+            "line": 37,
+            "rule": "SEC004",
+            "severity": "high",
+            "message": "High-entropy value assigned to `password`: Repo… (17 characters).",
+            "suggestion": "Move the value to a secret store or environment variable and rotate it."
+          },
+          {
+            "line": 4,
+            "rule": "TF005",
+            "severity": "low",
+            "message": "Provider `aws` has no version constraint.",
+            "suggestion": "Add `version = \"~> X.Y\"` so upgrades are deliberate."
+          }
+        ]
+      }
+    ],
+    "summary": "## Redline review\n\n**5 issue(s)** on the changed lines: 5 as inline comments, 0 listed below.\n\n| Severity | Issues |\n|---|---:|\n| Critical | 1 |\n| High | 3 |\n| Low | 1 |\n\n**Rules triggered:** `TF001` × 1, `SEC004` × 1, `TF003` × 2, `TF005` × 1\n\n<details><summary>Settings used</summary>\n\n- Source: built-in defaults\n- Preset: `balanced`, showing low severity and above\n\n</details>"
+  },
+  {
+    "folder": "iam-policy",
+    "pr": 9,
+    "files": [
+      {
+        "path": "iam.tf",
+        "lines": [
+          "# Demo change: a role for the deploy pipeline (deliberately too broad, never apply).",
+          "resource \"aws_iam_role\" \"deployer\" {",
+          "  name = \"deployer\"",
+          "  assume_role_policy = jsonencode({",
+          "    Version = \"2012-10-17\"",
+          "    Statement = [{",
+          "      Effect    = \"Allow\"",
+          "      Action    = \"sts:AssumeRole\"",
+          "      Principal = { Service = \"codebuild.amazonaws.com\" }",
+          "    }]",
+          "  })",
+          "}",
+          "",
+          "data \"aws_iam_policy_document\" \"deployer\" {",
+          "  statement {",
+          "    effect    = \"Allow\"",
+          "    actions   = [\"*\"]",
+          "    resources = [\"*\"]",
+          "  }",
+          "",
+          "  statement {",
+          "    effect    = \"Allow\"",
+          "    actions   = [\"s3:*\"]",
+          "    resources = [\"arn:aws:s3:::demo-artifacts/*\"]",
+          "  }",
+          "}",
+          "",
+          "resource \"aws_iam_role_policy\" \"deployer\" {",
+          "  role   = aws_iam_role.deployer.id",
+          "  policy = data.aws_iam_policy_document.deployer.json",
+          "}"
+        ],
+        "comments": [
+          {
+            "line": 17,
+            "rule": "TF002",
+            "severity": "high",
+            "message": "IAM policy statement allows every action (`*`).",
+            "suggestion": "List the specific actions and resource ARNs the workload needs."
+          },
+          {
+            "line": 18,
+            "rule": "TF002",
+            "severity": "high",
+            "message": "IAM policy statement allows every resource (`*`).",
+            "suggestion": "List the specific actions and resource ARNs the workload needs."
+          },
+          {
+            "line": 23,
+            "rule": "TF002",
+            "severity": "high",
+            "message": "IAM policy statement allows every action (`*`).",
+            "suggestion": "List the specific actions and resource ARNs the workload needs."
+          }
+        ]
+      }
+    ],
+    "summary": "## Redline review\n\n**3 issue(s)** on the changed lines: 3 as inline comments, 0 listed below.\n\n| Severity | Issues |\n|---|---:|\n| High | 3 |\n\n**Rules triggered:** `TF002` × 3\n\n<details><summary>Settings used</summary>\n\n- Source: built-in defaults\n- Preset: `balanced`, showing low severity and above\n\n</details>"
+  },
+  {
+    "folder": "workflow",
+    "pr": 10,
+    "files": [
+      {
+        "path": ".github/workflows/pr-preview.yml",
+        "lines": [
+          "# Demo change: preview builds for pull requests (deliberately unsafe; never merge it).",
+          "name: PR preview",
+          "",
+          "on:",
+          "  pull_request_target:",
+          "",
+          "permissions: write-all",
+          "",
+          "jobs:",
+          "  preview:",
+          "    runs-on: ubuntu-latest",
+          "    steps:",
+          "      - uses: actions/checkout@v4",
+          "        with:",
+          "          ref: ${{ github.event.pull_request.head.sha }}",
+          "      - uses: some-org/preview-action@main",
+          "      - name: Announce",
+          "        run: echo \"Building preview for ${{ github.event.pull_request.title }}\"",
+          "      - name: Upload",
+          "        env:",
+          "          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}",
+          "          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}",
+          "        run: echo \"upload step (demo only, does nothing)\""
+        ],
+        "comments": [
+          {
+            "line": 15,
+            "rule": "GHA003",
+            "severity": "critical",
+            "message": "`pull_request_target` runs with secrets and a write token, and this step checks out the pull request's untrusted code.",
+            "suggestion": "Use `pull_request` for building untrusted code, or never check out the head ref in a `pull_request_target` workflow."
+          },
+          {
+            "line": 7,
+            "rule": "GHA002",
+            "severity": "high",
+            "message": "`permissions: write-all` gives every step write access to the repository.",
+            "suggestion": "List only the scopes the jobs need, for example `contents: read`."
+          },
+          {
+            "line": 18,
+            "rule": "GHA004",
+            "severity": "high",
+            "message": "`${{ github.event.pull_request.title }}` is pasted into a script; whoever opens the issue or pull request controls this text.",
+            "suggestion": "Pass it through an environment variable: `env: VALUE: ${{ github.event.pull_request.title }}`, then use `\"$VALUE\"`."
+          },
+          {
+            "line": 16,
+            "rule": "GHA001",
+            "severity": "medium",
+            "message": "`some-org/preview-action@main` is not pinned to a full commit SHA; a moved tag can run new code with this job's secrets.",
+            "suggestion": "Pin it: `some-org/preview-action@<40-character commit SHA>  # main`."
+          },
+          {
+            "line": 21,
+            "rule": "GHA005",
+            "severity": "medium",
+            "message": "`AWS_ACCESS_KEY_ID` passes a long-lived cloud credential from secrets.",
+            "suggestion": "Use the cloud's OIDC login (`permissions: id-token: write` and a role or workload identity) so no static key is stored."
+          },
+          {
+            "line": 10,
+            "rule": "GHA006",
+            "severity": "low",
+            "message": "Job `preview` has no `timeout-minutes`; a hung run lasts 6 hours.",
+            "suggestion": "Add `timeout-minutes:` with a little more than the job's usual time."
+          }
+        ]
+      }
+    ],
+    "summary": "## Redline review\n\n**6 issue(s)** on the changed lines: 6 as inline comments, 0 listed below.\n\n| Severity | Issues |\n|---|---:|\n| Critical | 1 |\n| High | 2 |\n| Medium | 2 |\n| Low | 1 |\n\n**Rules triggered:** `GHA003` × 1, `GHA002` × 1, `GHA004` × 1, `GHA001` × 1, `GHA005` × 1, `GHA006` × 1\n\n<details><summary>Settings used</summary>\n\n- Source: built-in defaults\n- Preset: `balanced`, showing low severity and above\n\n</details>"
+  },
+  {
+    "folder": "dockerfile",
+    "pr": 11,
+    "files": [
+      {
+        "path": "app/Dockerfile",
+        "lines": [
+          "# Demo change: container for a small worker (deliberately insecure, never build for real).",
+          "FROM python:latest",
+          "ENV API_TOKEN=\"demo… (25 characters)\"",
+          "RUN curl -fsSL https://example.com/install.sh | sh",
+          "COPY . /srv/app",
+          "WORKDIR /srv/app",
+          "CMD [\"python\", \"worker.py\"]"
+        ],
+        "comments": [
+          {
+            "line": 3,
+            "rule": "SEC004",
+            "severity": "high",
+            "message": "High-entropy value assigned to `API_TOKEN`: demo… (25 characters).",
+            "suggestion": "Move the value to a secret store or environment variable and rotate it."
+          },
+          {
+            "line": 2,
+            "rule": "DKR001",
+            "severity": "medium",
+            "message": "The final stage sets no `USER`, so the container runs as root.",
+            "suggestion": "Create an unprivileged user and add `USER <name>` before the entrypoint."
+          },
+          {
+            "line": 4,
+            "rule": "DKR003",
+            "severity": "medium",
+            "message": "A downloaded script is piped straight into a shell.",
+            "suggestion": "Download the script, verify its checksum or signature, then run it."
+          },
+          {
+            "line": 2,
+            "rule": "DKR002",
+            "severity": "low",
+            "message": "Base image `python:latest` uses `:latest`.",
+            "suggestion": "Pin a version tag, or better a digest (`image:1.2.3@sha256:...`)."
+          }
+        ]
+      }
+    ],
+    "summary": "## Redline review\n\n**4 issue(s)** on the changed lines: 4 as inline comments, 0 listed below.\n\n| Severity | Issues |\n|---|---:|\n| High | 1 |\n| Medium | 2 |\n| Low | 1 |\n\n**Rules triggered:** `SEC004` × 1, `DKR001` × 1, `DKR003` × 1, `DKR002` × 1\n\n<details><summary>Settings used</summary>\n\n- Source: built-in defaults\n- Preset: `balanced`, showing low severity and above\n\n</details>"
+  }
+]

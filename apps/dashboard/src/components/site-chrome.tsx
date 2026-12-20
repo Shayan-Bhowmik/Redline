@@ -7,13 +7,16 @@ import { cn } from "@/lib/utils";
 
 const LINK = "inline-flex h-11 items-center underline-offset-4 hover:text-foreground hover:underline";
 
-/** Footer of the public pages (landing, privacy, terms, not found). */
+/** Footer of the public pages (landing, demo, privacy, terms, not found). */
 export function SiteFooter() {
   return (
     <footer className="border-t border-border px-5 py-6 text-sm text-faint sm:px-10">
       <div className="mx-auto flex max-w-[1200px] flex-col items-center justify-between gap-2 sm:flex-row">
         <p>A private student project · Apache-2.0 license</p>
         <nav aria-label="Footer" className="flex flex-wrap justify-center gap-x-6">
+          <Link href="/demo/" className={LINK}>
+            Demo
+          </Link>
           <Link href="/privacy/" className={LINK}>
             Privacy
           </Link>
