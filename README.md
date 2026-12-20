@@ -87,6 +87,7 @@ Where to look in the backend: `main.py` (app, webhook), `signature.py`, `events.
 | [docs/evaluation/report.md](docs/evaluation/report.md) | Precision and recall per rule, before and after tuning |
 | [docs/security-config.md](docs/security-config.md) | App permissions, every secret and where it lives, database role and RLS, CORS and headers |
 | [docs/threat-model.md](docs/threat-model.md) | STRIDE threats with mitigations and accepted risks |
+| [docs/redeploy.md](docs/redeploy.md) | Recreate the hosted setup from scratch, step by step |
 | [docs/deploy.md](docs/deploy.md) | Render, Vercel, approval-gated deploys, previews, rollback |
 | [docs/runbook.md](docs/runbook.md) | What to do when something breaks |
 | [docs/testing.md](docs/testing.md) | Test layout and CI jobs |
@@ -108,16 +109,19 @@ uv run pre-commit install      # ruff, mypy and pytest on every commit
 
 The server refuses to start while a required setting is missing or malformed and names it. Check the GitHub App credentials (prints no tokens): `uv run --env-file ../../.env python scripts/list_repos.py`.
 
-### Local stack with Postgres
+### Local stack with Postgres: one command
 
-`compose.yaml` runs Postgres 17, the migrations and the API from the production image (set `POSTGRES_PASSWORD` in `.env`, letters and digits only). The API listens on `http://127.0.0.1:8000`; Postgres is not published.
+Needs Docker running and `uv`. From the repository root, in PowerShell or any shell:
 
 ```bash
-docker compose up --build      # Postgres, migrations, API
-docker compose down            # keep the database (volume redline_pgdata); add -v to delete it
+uv run --directory apps/backend python scripts/stack.py start   # build and start Postgres, migrations, API; waits for /health
+uv run --directory apps/backend python scripts/stack.py stop    # stop; the database is kept
+uv run --directory apps/backend python scripts/stack.py reset   # delete the local database, then start fresh
 ```
 
-The image (`apps/backend/Dockerfile`): two stages on `python:3.12-slim` pinned by digest, dependencies from `uv.lock`, non-root user 10001, one process (the worker is a thread), health check on `/health`.
+`start` creates `.env` from `.env.example` on the first run and fills every empty local-only value (database password, token secret, webhook secret, a throwaway private key) with random values made on your machine; it never changes a value you set and never prints one. The API then runs at `http://127.0.0.1:8000` (Postgres is not published). With those generated values, sign-in and real GitHub events do not work, and the log shows `redelivery pass failed ... 401 Unauthorized` every 5 minutes (GitHub does not know the throwaway key): put your development app's values in `.env` for that ([docs/local-webhooks.md](docs/local-webhooks.md)), then `start` again. Logs: `docker compose logs -f api`.
+
+The stack is `compose.yaml`: Postgres 17, a one-off `alembic upgrade head`, then the API from the production image (`apps/backend/Dockerfile`: two stages on `python:3.12-slim` pinned by digest, dependencies from `uv.lock`, non-root user 10001, one process, health check on `/health`).
 
 ### Dashboard
 
@@ -135,17 +139,7 @@ After changing a rule, its message or `sandbox/demos/`, regenerate the static de
 
 ## Deploy it yourself
 
-Everything below is on free plans. **Never add a payment method** to Render, Supabase or Vercel; if a signup asks for a card, stop. Details and the reasons for each setting are in [docs/deploy.md](docs/deploy.md) and [docs/security-config.md](docs/security-config.md).
-
-1. **Fork** this repository (it must stay public: Render deploys public repositories without access to your account).
-2. **Supabase:** create a free project in the region you will use on Render (Oregon = `us-west-2`, Frankfurt = `eu-central-1`, and so on). In Integrations, turn the **Data API off**. In the database settings, turn on **Enforce SSL**.
-3. **Migrations:** put the session-pooler URL for the `postgres` user (Connect dialog, port 5432, `?sslmode=require`) in a git-ignored `.env.supabase` as `DATABASE_URL`, then `cd apps/backend && uv run --env-file ../../.env.supabase alembic upgrade head`. This creates the tables, the `redline_app` role, RLS and the revoked Data API grants.
-4. In Supabase's SQL editor run `ALTER ROLE redline_app WITH LOGIN PASSWORD '<a new random password>';` (do not save the query). Check: `DATABASE_URL=<redline_app URL> uv run python scripts/check_db_security.py`.
-5. **GitHub App:** Settings → Developer settings → GitHub Apps → New. Permissions: Contents read, Metadata read, Pull requests read and write; event: Pull request; installable only on your account. Callback URL `https://<render-url>/auth/github/callback`, webhook URL `https://<render-url>/webhook` (fill both in after step 6), a random webhook secret, and a private key.
-6. **Render:** New Web Service → Public Git Repository (your fork), branch `main`, Language Docker, Root Directory `apps/backend`, instance Free, health check path `/health`. Add every required setting from `.env.example`: `DATABASE_URL` (the `redline_app` pooler URL), the app's Client ID, client secret, slug, webhook secret and private key (base64 on one line), `AUTH_TOKEN_SECRET` (32+ random characters), `API_PUBLIC_URL`, `DASHBOARD_URL` and `CORS_ALLOWED_ORIGINS` (your Vercel URL from step 7). Check `https://<render-url>/health`.
-7. **Vercel:** import the fork, Root Directory `apps/dashboard`, framework Next.js, environment variables `NEXT_PUBLIC_API_URL` (your Render URL) and `NEXT_PUBLIC_SITE_URL` (your Vercel URL), both as plain configuration. Update `connect-src` in `apps/dashboard/vercel.json` to your Render URL.
-8. **Install the app** on a test repository and open a pull request with files from `sandbox/demos/`. Expect a review from `<your-app>[bot]` within a minute (longer on a cold start).
-9. **Gated deploys (optional):** create a GitHub environment `prod_env` with yourself as required reviewer and branch `main` only, holding `RENDER_DEPLOY_HOOK` (Render → Settings → Deploy Hook) and `VERCEL_TOKEN` plus the variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. Change the URLs and image name in `.github/workflows/ci.yml`, `rollback.yml`, `uptime.yml` and `keepalive.yml` to yours. See [deploy.md](docs/deploy.md#production-deploys-with-approval-p7-04).
+[docs/redeploy.md](docs/redeploy.md) recreates the hosted setup from scratch, in order, with a check after each step: Supabase (database, migrations, the `redline_app` role), the GitHub App, Render, Vercel, a first review, then approval-gated deploys. About 2 hours, all on free plans. **Never add a payment method** to Render, Supabase or Vercel; if a signup asks for a card, stop.
 
 ## Cost
 
