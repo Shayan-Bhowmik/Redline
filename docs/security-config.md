@@ -117,7 +117,8 @@ Every workflow starts from `contents: read` or nothing; jobs get more only where
 |---|---|---|
 | `main` ruleset: pull request required, 9 required checks, no force push or deletion | GitHub, managed in `infra/github/main.tf` (P7-12) | On |
 | `prod_env`: owner as required reviewer, `main` only | GitHub, managed in `infra/github/main.tf` | On |
-| Secret scanning push protection | GitHub, repository Settings, Code security | On (it blocked AWS example keys in P2-11) |
+| Secret scanning alerts and push protection | GitHub, repository Settings, Advanced Security | On. Before 2026-12-20 only the owner's personal push protection was active (it blocked AWS example keys in P2-11); repository-level alerts were turned on with the security policy |
+| Private vulnerability reporting | GitHub, repository Settings, Advanced Security | On; how to report is in [SECURITY.md](../SECURITY.md) |
 | Dependabot alerts | GitHub, repository Settings, Code security | On (owner confirmed 2026-12-19) |
 | Vercel Authentication (Standard Protection) on previews | Vercel project, Deployment Protection | On (checked 2026-12-19) |
 | Two-factor authentication | GitHub, Render, Supabase and Vercel accounts | On (owner confirmed 2026-12-19) |
