@@ -107,7 +107,7 @@ uv run --env-file ../../.env uvicorn redline.main:app --host 127.0.0.1 --port 80
 uv run pre-commit install      # ruff, mypy and pytest on every commit
 ```
 
-The server refuses to start while a required setting is missing or malformed and names it. Check the GitHub App credentials (prints no tokens): `uv run --env-file ../../.env python scripts/list_repos.py`.
+The server refuses to start while a required setting is missing or malformed and names it. Release notes for merged pull requests, grouped into Features, Fixes, Docs and Chores by label or title prefix (`feat:`, `fix(api):`): `uv run python scripts/release_notes.py --since 2026-12-19` (public GitHub API, no credentials; add `--until` and `--repo owner/name` as needed). Check the GitHub App credentials (prints no tokens): `uv run --env-file ../../.env python scripts/list_repos.py`.
 
 ### Local stack with Postgres: one command
 
