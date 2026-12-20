@@ -1,6 +1,8 @@
 "use client";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { Suspense, useEffect, useSyncExternalStore } from "react";
+
 
 import { Logo } from "@/components/logo";
 import { buttonVariants } from "@/components/ui/button";
@@ -48,6 +50,9 @@ export default function LoginPage() {
       <Suspense>
         <Login />
       </Suspense>
+      <Link href="/demo/" className="mt-6 inline-flex h-11 items-center text-muted-foreground underline underline-offset-4 hover:text-foreground">
+        Or see a review without signing in
+      </Link>
     </main>
   );
 }

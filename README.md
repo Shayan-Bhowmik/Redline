@@ -5,6 +5,7 @@ A private GitHub App that reviews infrastructure and pipeline changes in pull re
 Rule-based (25 rules, no AI), measured on a labeled corpus at **100% precision and 96% recall** ([evaluation report](docs/evaluation/report.md)). Runs at **zero cost**: FastAPI in Docker on Render (free), Supabase Postgres (free) and a static Next.js dashboard on Vercel (Hobby).
 
 - Live dashboard: https://redline-dashboard-alpha.vercel.app
+- Static demo, works even when the backend is asleep or down: https://redline-dashboard-alpha.vercel.app/demo/
 - Example reviews: pull requests #8 to #11 in [redline-sandbox](https://github.com/Shayan-Bhowmik/redline-sandbox/pulls)
 
 ## How it works
@@ -129,6 +130,8 @@ npm run lint && npm run typecheck && npm test && npm run build
 ```
 
 After changing an API route or response model, regenerate the spec and client types (CI fails while they are stale): `cd apps/backend && uv run python scripts/export_openapi.py`, then `cd ../dashboard && npm run api:generate`.
+
+After changing a rule, its message or `sandbox/demos/`, regenerate the static demo's data (CI fails while it is stale): `cd apps/backend && uv run python scripts/export_demo.py`.
 
 ## Deploy it yourself
 

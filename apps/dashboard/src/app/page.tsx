@@ -44,6 +44,9 @@ export default function Home() {
             <a href="#how" className="hidden h-11 items-center text-muted-foreground hover:text-foreground sm:flex">
               How it works
             </a>
+            <Link href="/demo/" className="flex h-11 items-center text-muted-foreground hover:text-foreground">
+              Demo
+            </Link>
             <Link href="/login/" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "glass")}>
               Sign in
             </Link>
