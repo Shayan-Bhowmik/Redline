@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: "What Redline stores about you and your repositories, for how long, and who processes it.",
 };
 
-// Each statement here matches the code: keep it in step when storage, retention or sign-in change.
+// Each statement here matches the code: keep it, the terms page and the README's Terms and Privacy sections in step when storage, retention or sign-in change.
 export default function PrivacyPage() {
   return (
     <TextPage title="Privacy" updated="December 16, 2026">
