@@ -99,7 +99,7 @@ Ideas, bug reports and new rules are welcome. **Please read this whole section b
 ### Ground rules
 
 1. **Never post a real secret.** Not in issues, examples, fixtures or screenshots. Use obviously fake values (`AKIAEXAMPLE...`, `hunter2-fake`). If you leaked one by mistake, rotate it first, then edit the post.
-2. **Security problems in Redline itself are not public issues.** Use the repository's **Security** tab, then **Report a vulnerability**, so it can be fixed before it is disclosed.
+2. **Security problems in Redline itself are not public issues.** Use the repository's **Security** tab, then **Report a vulnerability**, so it can be fixed before it is disclosed. What to include and what to expect is in [SECURITY.md](SECURITY.md).
 3. **One issue or pull request per topic.** One rule, one bug, one false positive.
 4. **Search first.** Check open and closed issues and the [rule table](docs/adr/ADR-003-rule-catalog.md#final-rule-table-25-rules) so you do not report something that already exists or was declined.
 5. **Test before you post.** A rule idea or bug report needs a snippet you actually ran through Redline (see [Try Redline on one file](#try-redline-on-one-file)) and the output you got.
