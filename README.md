@@ -8,6 +8,26 @@ Rule-based (25 rules, no AI), measured on a labeled corpus at **100% precision a
 - Static demo, works even when the backend is asleep or down: https://redline-dashboard-alpha.vercel.app/demo/
 - Example reviews: pull requests #8 to #11 in [redline-sandbox](https://github.com/Shayan-Bhowmik/redline-sandbox/pulls)
 
+## Can I install Redline on my repositories?
+
+**No.** The hosted Redline cannot be installed on your account or organization, and there is no public install link. This is on purpose:
+
+1. **It is a private GitHub App.** GitHub lets a private app be installed only on the account that registered it. Redline's app is registered as private and installed on its owner's repositories only ([security configuration](docs/security-config.md)).
+2. **It runs on free hosting meant for personal use.** Render's free web service and Vercel Hobby are for personal, non-commercial projects. Serving other people's repositories from them would go against those plans.
+3. **It is not built to hold other people's data.** Supabase Free has no backups, and an idle free project can be paused. A lost database would mean lost review history with no way to restore it.
+4. **It is sized for one person.** One instance, one review at a time, a cold start of about a minute after 15 idle minutes, and at most 30 reviews per repository per day.
+5. **It is a student project with no support or guarantee.** Nobody is on call, and the hosted service can be slow, down or shut down at any time (see [Terms](#terms)).
+
+**What you can do instead:**
+
+- **Try it without installing anything:** open the [static demo](https://redline-dashboard-alpha.vercel.app/demo/) and the example reviews in [redline-sandbox](https://github.com/Shayan-Bhowmik/redline-sandbox/pulls).
+- **Run the rules on your own files**, locally, with no accounts: see [Try Redline on one file](#try-redline-on-one-file).
+- **Run your own copy** for your own repositories. The code is Apache-2.0, so you can register your own GitHub App and host it yourself:
+  - locally, with the one-command stack ([Local stack with Postgres](#local-stack-with-postgres-one-command)) and webhooks forwarded to your machine ([docs/local-webhooks.md](docs/local-webhooks.md));
+  - or hosted on the same free plans, following [docs/redeploy.md](docs/redeploy.md) step by step (about 2 hours).
+
+  Your copy is yours: it only sees the repositories you install your app on, and these terms and this privacy notice do not cover it. You are responsible for it and for the provider terms it runs under.
+
 ## How it works
 
 ```mermaid
@@ -67,6 +87,14 @@ npm run build                  # static site in out/
 ## Contributing
 
 Ideas, bug reports and new rules are welcome. **Please read this whole section before you open an issue or a pull request.** Issues that skip the required details below are closed with a link back here.
+
+> **You do not need the Redline app installed to contribute, and you cannot install it** ([why](#can-i-install-redline-on-my-repositories)). Everything a rule needs is tested on your own machine, with no GitHub App, accounts or secrets:
+>
+> - run any rule on any file with [Try Redline on one file](#try-redline-on-one-file);
+> - run the full test suite with `uv run pytest` (GitHub is mocked; the end-to-end test replays a recorded real pull request, so comment posting is tested too);
+> - score every rule on the labeled corpus with `uv run python scripts/evaluate.py --no-save`.
+>
+> These are the same checks CI runs on your pull request. To see live comments on your own pull requests, [run your own copy](#can-i-install-redline-on-my-repositories).
 
 ### Ground rules
 
@@ -298,6 +326,57 @@ Provider limits and terms were read on 2026-12-17 to 2026-12-19 and change over 
 - **Reviews only changed lines** of `opened`, `synchronize` and `reopened` pull requests; up to 30 reviews per repository per day and 10,000 changed lines per review.
 - **Render builds from Git**, so the signed GHCR image proves what CI built and scanned, not byte-for-byte what runs ([ADR-007](docs/adr/ADR-007-deploy-pipeline.md)).
 - Accepted security risks are listed in the [threat model](docs/threat-model.md#accepted-risks-summary).
+
+## Terms
+
+*Last updated December 16, 2026. The same terms are on the [dashboard](https://redline-dashboard-alpha.vercel.app/terms/).*
+
+Redline is a private student project, not a commercial service. By installing the GitHub App or signing in to the dashboard, you agree to these terms.
+
+- **Who can use it.** Redline is built for its owner's own repositories. It is not offered to the public, and access can be removed at any time.
+- **No guarantee.** Redline is provided as is, without warranty of any kind. Its rules can miss problems and can flag code that is fine. A clean review does not mean a change is safe; keep your own review and testing. The service runs on free hosting and may be slow to wake, unavailable, or shut down without notice.
+- **Your responsibilities.** Install the GitHub App only on repositories you are allowed to share with it. Do not try to break, overload or get around the service's security.
+- **Data.** What Redline stores and for how long is described under [Privacy](#privacy).
+- **Source code.** The source code is published under the [Apache License 2.0](LICENSE). That license covers the code; these terms cover using the hosted service. A copy you run yourself is not covered by these terms.
+- **Changes and contact.** These terms may change; the date above shows the latest version. Questions: [open an issue](https://github.com/Shayan-Bhowmik/Redline/issues).
+
+## Privacy
+
+*Last updated December 16, 2026. The same notice is on the [dashboard](https://redline-dashboard-alpha.vercel.app/privacy/).*
+
+Only the owner and people the owner installs Redline for use the hosted service. There is no advertising, no tracking and no visitor analytics.
+
+**What Redline stores**
+
+- **Your GitHub account:** your GitHub user ID, login name and avatar address, saved when you sign in, and which repositories GitHub says you can see.
+- **Repositories and settings:** the account and repository names where the GitHub App is installed, and the review settings chosen for each.
+- **Reviews:** for each reviewed pull request, its number, commit, status, the summary Redline posted, and each finding (file, line, rule, severity, message and suggested fix). Values that look like secrets are masked before anything is stored or logged.
+- **Webhook and job records:** the ID of each event GitHub sends, so the same event is not reviewed twice, and a queue entry per review naming the repository, pull request number and commit.
+
+Redline does not store your code. The lines shown around a finding are read from GitHub when you open a review and are not saved. Redline never runs the code it reviews.
+
+**How long it is kept**
+
+- Reviews and their findings: deleted after 90 days.
+- Webhook records: deleted after 7 days.
+- Your account, repository settings and queue entries: until the owner deletes them or the project is shut down.
+
+**Cookies and sign-in**
+
+Signing in sets one cookie on the Redline API, `redline_oauth`. It holds a one-time check value between leaving for GitHub and coming back, and it expires within 10 minutes. It is needed to sign in safely, so there is no cookie banner. After sign-in, your session is a token kept in the page's memory for at most one hour; closing or reloading the page ends it. While you sign in, the browser's session storage also holds the dashboard page you were heading to, and it is cleared when you arrive. The site sets no other cookies and uses no analytics.
+
+**Who processes the data**
+
+- GitHub: sign-in and the pull requests Redline reviews.
+- Render: runs the Redline API.
+- Supabase: hosts the database.
+- Vercel: hosts the website.
+
+These providers may keep their own logs, such as IP addresses, under their own privacy policies.
+
+**Your choices**
+
+You can uninstall the GitHub App or revoke its access in your GitHub settings at any time. To ask what is stored about you, or to have it deleted, [open an issue](https://github.com/Shayan-Bhowmik/Redline/issues). Do not put private information in the issue itself.
 
 ## License
 
