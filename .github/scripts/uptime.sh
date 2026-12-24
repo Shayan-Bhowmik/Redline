@@ -7,8 +7,9 @@ set -uo pipefail
 TITLE="Uptime: Redline is down"
 down=()
 for url in "$@"; do
-  # 4 tries, up to 60 s each, 15 s apart: a sleeping Render service needs about a minute.
-  if curl -fsS -o /dev/null --max-time 60 --retry 3 --retry-delay 15 --retry-all-errors "$url"; then
+  # Every 15 s for up to 5 minutes: while a sleeping Render service wakes, it can answer 502 at
+  # once instead of holding the request, so a few quick tries are not enough.
+  if curl -fsS -o /dev/null --max-time 60 --retry 20 --retry-delay 15 --retry-max-time 300 --retry-all-errors "$url"; then
     echo "up: $url"
   else
     echo "DOWN: $url"

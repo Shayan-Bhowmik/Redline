@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Query the database through the API
-        # 5 tries, up to 60 s each, 20 s apart: covers the backend's cold start.
+        # Every 15 s for up to 5 minutes: covers the backend's cold start (see uptime.sh).
         run: |
-          curl -fsS --max-time 60 --retry 4 --retry-delay 20 --retry-all-errors \
+          curl -fsS --max-time 60 --retry 20 --retry-delay 15 --retry-max-time 300 --retry-all-errors \
             https://redline-api-b9tc.onrender.com/health/db
